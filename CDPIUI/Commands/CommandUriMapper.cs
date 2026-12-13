@@ -123,6 +123,12 @@ namespace CDPIUI.Commands
                 "StoreWindow",
                 "Settings.Memory.MemoryViewConditionalLaunchDetailsPage"),
 
+            CreateWindowRoute(
+                "Store",
+                ["Settings", "Memory", "Rollback"],
+                "StoreWindow",
+                "Settings.Memory.MemoryViewPreviousVersionsPage"),
+
             new(
                 "Tools", 
                 ["Console", "{componentId}"],
