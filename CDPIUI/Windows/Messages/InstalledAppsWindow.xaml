@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<template:TemplateWindow
+    x:Class="CDPIUI.InstalledAppsWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:template="using:CDPIUI.Default"
+    xmlns:wc="using:CDPIUI.Controls.WindowControls"
+    xmlns:ui="using:CDPIUI.Controls.Universal"
+    xmlns:apps="using:CDPIUI.Helper.AddOns.AppFilter"
+    xmlns:l="using:WinUI3Localizer">
+    <template:TemplateWindow.SystemBackdrop><MicaBackdrop/></template:TemplateWindow.SystemBackdrop>
+    <Grid Loaded="LoadApps">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <wc:TitleBarUserControl x:Name="TitleBarControl" Height="48"/>
+        <Grid Grid.Row="1" Padding="24,8,24,24" RowSpacing="12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <TextBox x:Name="SearchBox" l:Uids.Uid="FindTextBox" TextChanged="SearchBox_TextChanged"/>
+            <ListView Grid.Row="1" x:Name="AppsList" SelectionMode="Single"
+                      ItemContainerStyle="{StaticResource ListBoxListViewStyle}"
+                      SelectionChanged="AppsList_SelectionChanged">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="apps:InstalledAppItem">
+                        <Grid ColumnSpacing="12" Margin="0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="40"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Glyph="&#xE71D;" Visibility="{x:Bind UseFallbackIcon}"/>
+                            <Image Width="40" Height="40" Source="{x:Bind Icon}" Stretch="Uniform"/>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind FullPath}">
+                                <TextBlock Text="{x:Bind Name}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="{x:Bind FullPath}" Style="{ThemeResource CaptionTextBlockStyle}"
+                                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <ProgressRing Grid.Row="1" x:Name="LoadingRing" IsActive="True"/>
+            <StackPanel Grid.Row="1" Spacing="12" VerticalAlignment="Center" HorizontalAlignment="Center">
+                <TextBlock x:Name="StatusText" Visibility="Collapsed"/>
+                <Button x:Name="RetryButton" l:Uids.Uid="RetryButton" Visibility="Collapsed"
+                        HorizontalAlignment="Center" Click="LoadApps"/>
+            </StackPanel>
+        </Grid>
+        <ui:UtilityButtonControls Grid.Row="2">
+            <Button x:Name="AddButton" l:Uids.Uid="AddButton" IsEnabled="False"
+                    Style="{ThemeResource AccentButtonStyle}" Click="Add_Click"/>
+            <Button l:Uids.Uid="CancelButton" Click="Cancel_Click"/>
+        </ui:UtilityButtonControls>
+    </Grid>
+</template:TemplateWindow>

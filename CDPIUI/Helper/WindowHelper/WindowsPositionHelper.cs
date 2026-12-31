@@ -50,6 +50,8 @@ namespace CDPIUI.Helper.WindowHelper
             { nameof(ViewWindow), WindowResizeOptions.ResizeAndPositionUtility },
             { nameof(StoreWindow), WindowResizeOptions.ResizeAndPositionFollowSystem },
             { nameof(ProxySetupUtilWindow), WindowResizeOptions.OnlyPositionWizard },
+            { nameof(AppFilterWindow), WindowResizeOptions.OnlyPositionWizard },
+            { nameof(InstalledAppsWindow), WindowResizeOptions.ExtendedMessage },
             { nameof(OfflineHelpWindow), WindowResizeOptions.ResizeAndPositionFollowSystem },
             { nameof(MainWindow), WindowResizeOptions.ResizeAndPositionMain },
             { nameof(CreateConfigUtilWindow), WindowResizeOptions.OnlyPositionWizard },

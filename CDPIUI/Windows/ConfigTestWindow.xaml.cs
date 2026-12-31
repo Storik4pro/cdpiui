@@ -237,8 +237,7 @@ namespace CDPIUI
 
             try
             {
-                SettingsManager.Instance.SetValue<string>(["CONFIGS", TestedComponentId], "configFile", vm.Preset.file_name);
-                SettingsManager.Instance.SetValue<string>(["CONFIGS", TestedComponentId], "configId", vm.Preset.packId);
+                SettingsManager.Instance.SetSelectedPreset(TestedComponentId, vm.Preset.file_name, vm.Preset.packId);
 
                 ComponentHelper componentHelper = ComponentItemsLoaderHelper.Instance.GetComponentHelperFromId(TestedComponentId);
                 componentHelper.ReInitConfigs();

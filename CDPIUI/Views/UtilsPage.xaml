@@ -138,6 +138,17 @@
                         <ImageIcon Source="ms-appx:///Assets/Icons/Troubleshooting.ico" Width="20" Height="20"/>
                     </controls:SettingsCard.HeaderIcon>
                 </controls:SettingsCard>
+                <controls:SettingsCard l:Uids.Uid="AppFilterSettingsCard" IsClickEnabled="True" Click="AppFilterSettingsCard_Click">
+                    <controls:SettingsCard.Header>
+                        <TextBlock l:Uids.Uid="AppFilterAction" TextWrapping="Wrap"/>
+                    </controls:SettingsCard.Header>
+                    <controls:SettingsCard.ActionIcon>
+                        <FontIcon Glyph="&#xE8A7;" />
+                    </controls:SettingsCard.ActionIcon>
+                    <controls:SettingsCard.HeaderIcon>
+                        <ImageIcon Source="ms-appx:///Assets/Icons/AppFilter.ico" Width="20" Height="20"/>
+                    </controls:SettingsCard.HeaderIcon>
+                </controls:SettingsCard>
                 <controls:SettingsCard l:Uids.Uid="ProxySettingsCard" x:Name="ProxySettingsCard" IsClickEnabled="True" Click="ProxySettingsCard_Click">
                     <controls:SettingsCard.ActionIcon>
                         <FontIcon Glyph="&#xE8A7;" />
