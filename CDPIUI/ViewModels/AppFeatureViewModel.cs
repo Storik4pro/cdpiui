@@ -40,6 +40,12 @@ public static class AppFeaturesCatalog
     private static readonly AppFeatureDefinition[] Definitions =
     [
         new(
+            "AppFeatureZapret2AppFilter",
+            "AppFeatureZapret2AppFilterDescription",
+            null,
+            true,
+            new AppFeatureLinkDefinition("Setup", "cdpiui://Tools/AppFilter")),
+        new(
             "AppFeatureZapret2Support",
             "AppFeatureZapret2SupportDescription",
             null,
