@@ -326,53 +326,8 @@ namespace CDPIUI.Views.SetupProxy
 
         private void SetDescription()
         {
-            string whiteListApps = string.Empty;
-
-            int i = 0;
-            foreach (var app in WhiteList)
-            {
-                if (i < 3)
-                    if (WhiteList.Count <= 1 || i == 0)
-                        whiteListApps += $"{app.DisplayName}";
-                    else
-                        whiteListApps += $", {app.DisplayName}";
-                else
-                {
-                    whiteListApps += " " + string.Format(localizer.GetLocalizedString("AndMore"), WhiteList.Count - 3);
-                    break;
-                }
-                i++;
-            }
-
-            string whiteListDescription = string.Format(localizer.GetLocalizedString("SelectedAppsSettingsCardDescription"), whiteListApps);
-            if (WhiteList.Count > 0)
-                ApplicationWhiteListCard.Description = whiteListDescription;
-            else
-                ApplicationWhiteListCard.Description = localizer.GetLocalizedString("ApplicationListIsEmpty");
-
-            string blackListApps = string.Empty;
-
-            int j = 0;
-            foreach (var app in BlackList)
-            {
-                if (j < 3)
-                    if (BlackList.Count <= 1 || j == 0)
-                        blackListApps += $"{app.DisplayName}";
-                    else
-                        blackListApps += $", {app.DisplayName}";
-                else
-                {
-                    blackListApps += " " + string.Format(localizer.GetLocalizedString("AndMore"), BlackList.Count - 3);
-                    break;
-                }
-                j++;
-            }
-
-            string blackListDescription = string.Format(localizer.GetLocalizedString("SelectedAppsSettingsCardDescription"), blackListApps);
-            if (BlackList.Count > 0)
-                ApplicationBlackListCard.Description = blackListDescription;
-            else
-                ApplicationBlackListCard.Description = localizer.GetLocalizedString("ApplicationListIsEmpty");
+            ApplicationWhiteListCard.Description = SelectAppContentDialog.DescribeApplications(WhiteList.Select(app => app.DisplayName));
+            ApplicationBlackListCard.Description = SelectAppContentDialog.DescribeApplications(BlackList.Select(app => app.DisplayName));
         }
 
         private async void ApplicationBlackListCard_Click(object sender, RoutedEventArgs e)

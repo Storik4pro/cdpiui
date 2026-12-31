@@ -1,5 +1,7 @@
 ﻿using CDPIUI.Core;
 using CDPIUI.Core.Basic;
+using CDPIUI.AddOns.AppFilter;
+using CDPIUI.Core.ComponentServices.Helpers;
 using CDPIUI.Core.Store;
 using CDPIUI.Messages;
 using CDPIUI.Views;
@@ -82,6 +84,8 @@ namespace CDPIUI
         public App()
         {
             this.InitializeComponent();
+            ComponentHelper.StartupParametersFilter = (item, args) =>
+                Zapret2AppFilter.Apply(item, args, SettingsManager.Instance);
             PipeClientService.Instance.MessageReceived += (m) => CommandsHandler.HandleCommand(m);
             CoreErrorsLookupService.Instance.Init();
 
