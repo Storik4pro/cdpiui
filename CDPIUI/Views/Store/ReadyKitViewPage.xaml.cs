@@ -318,7 +318,7 @@ namespace CDPIUI.Views.Store
             {
                 _activeItemId = activeItem?.store_id ?? string.Empty;
                 ShowDownloadState();
-                ApplyDownloadStage(activeQueueItem?.DownloadStage, activeItem);
+                ApplyDownloadStage(activeQueueItem, activeItem);
                 UpdateAggregateProgress();
                 return;
             }
@@ -334,9 +334,10 @@ namespace CDPIUI.Views.Store
                 StatusProgressBar.Value = CalculateAggregateProgress();
         }
 
-        private void ApplyDownloadStage(string stage, RepoItemModel activeItem)
+        private void ApplyDownloadStage(QueueItemModel queueItem, RepoItemModel activeItem)
         {
-            CurrentStatusTextBlock.Text = GetStageText(stage);
+            string stage = queueItem?.DownloadStage;
+            CurrentStatusTextBlock.Text = UnitsParser.FormatDownloadStage(GetStageText(stage), queueItem?.OperationId);
             CurrentStatusSpeedTextBlock.Visibility = string.Equals(stage, "Downloading", StringComparison.Ordinal)
                 ? Visibility.Visible
                 : Visibility.Collapsed;
@@ -421,7 +422,7 @@ namespace CDPIUI.Views.Store
                 }
 
                 QueueItemModel queueItem = StoreHelper.Instance.GetQueueItemFromOperationId(operationId);
-                contentItem.Status = GetStageText(queueItem?.DownloadStage);
+                contentItem.Status = UnitsParser.FormatDownloadStage(GetStageText(queueItem?.DownloadStage), operationId);
             }
         }
 

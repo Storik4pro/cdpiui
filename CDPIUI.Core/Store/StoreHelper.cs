@@ -229,35 +229,48 @@ namespace CDPIUI.Core.Store
             try
             {
                 qi.Status = "GETR";
-                qi.DownloadStage =qi.Status;
+                qi.DownloadStage = qi.Status;
                 ItemDownloadStageChanged?.Invoke(Tuple.Create(qi.OperationId, qi.Status));
                 await InstallItem(qi);
                 qi.Status = operationSource.IsCancellationRequested ? "CANC" : "END";
                 qi.DownloadStage = qi.Status;
                 ItemDownloadStageChanged?.Invoke(Tuple.Create(qi.OperationId, qi.Status));
             }
-            catch
+            catch (Exception ex)
             {
-                // pass
+                Logger.Instance.CreateErrorLog(nameof(StoreHelper), $"Cannot install '{qi.ItemId}': {ex}");
+                if (!operationSource.IsCancellationRequested)
+                {
+                    var error = ErrorModel.OnlyErrorCode(HandleException(ex));
+                    ItemInstallingErrorHappens?.Invoke(Tuple.Create(qi.OperationId, error));
+                    if (string.IsNullOrEmpty(qi.PackFilePath))
+                        AddItemToDownloadFailureList(qi.ItemId, qi.OperationId, qi.Version, error.ErrorCode);
+                }
             }
             finally
             {
-                OnlineItemsInstallationService.CompleteWork();
                 cancellationTokenSource = null;
                 cancellationToken = null;
-            }
-            ItemActionsStopped?.Invoke(qi.ItemId);
-
-            var _item = UpdatesAvailableList.FirstOrDefault(x => x.StoreId == qi.ItemId);
-            if (_item != null)
-            {
-                UpdatesAvailableList.Remove(_item);
-            }
-
-            lock (_lock)
-            {
-                QueueManagerService.CurrentDownloadingItem = null;
-                QueueManagerService.TryProcessNext();
+                try
+                {
+                    OnlineItemsInstallationService.CompleteWork();
+                    // A stale window must not prevent other windows from leaving the finishing state.
+                    foreach (Action<string> handler in ItemActionsStopped?.GetInvocationList() ?? [])
+                    {
+                        try { handler(qi.ItemId); }
+                        catch (Exception ex)
+                        {
+                            Logger.Instance.CreateWarningLog(nameof(StoreHelper),
+                                $"Cannot notify {handler.Method.Name} about '{qi.ItemId}': {ex}");
+                        }
+                    }
+                    UpdatesAvailableList.RemoveAll(item => item.StoreId == qi.ItemId);
+                }
+                finally
+                {
+                    QueueManagerService.CurrentDownloadingItem = null;
+                    QueueManagerService.TryProcessNext();
+                }
             }
         }
 
@@ -300,13 +313,10 @@ namespace CDPIUI.Core.Store
 
             foreach (var item in storeItems)
             {
-                if (item.Id == SharedConstants.LocalUserItemsId) continue;
+                if (item.Id == SharedConstants.LocalUserItemsId || item.Type == "CDPIUIUpdateItem") continue;
 
-                string downloadUrl = item.DownloadUrl;
-                string versionControlType = item.VersionControlType;
-                string directory = item.Directory;
-
-                string repoUrl = GetReadyToUseRepoUrl(item.UpdateCheckUrl, item.Id);
+                var repoUrl = GetReadyToUseRepoUrl(item.UpdateCheckUrl, item.Id);
+                if (string.IsNullOrWhiteSpace(repoUrl)) continue;
 
                 var versionDataCheckResult = await APIWorker.GetLastVersionAndVersionNotes(repoUrl);
 
@@ -327,7 +337,7 @@ namespace CDPIUI.Core.Store
                     string curV = item.CurrentVersion;
                     string serV = versionData.ReleaseTag;
 
-                    if (VersionHelper.CompareVersionStrings(curV, serV) == -1)
+                    if (VersionHelper.CompareVersionStrings(curV, serV) < 0)
                     {
                         UpdatesAvailableList.Add(new()
                         {
@@ -387,7 +397,6 @@ namespace CDPIUI.Core.Store
         private async Task<OperationResultModel<EmptyResult>> InstallItemWorker(QueueItemModel qi)
         {
             string id = qi.ItemId;
-            string version = qi.Version;
             string packFilePath = qi.PackFilePath;
             NowProcessItemActions?.Invoke(id);
             
@@ -644,12 +653,14 @@ namespace CDPIUI.Core.Store
                         .UnSuccessResult();
 
 
-                AddDependencies(item.dependencies, item.store_id!);
+                AddDependencies(item.dependencies ?? [], item.store_id!);
 
                 // TODO: add RequiredItemIds to new installed item from store (foreach)
 
                 Logger.Instance.CreateDebugLog(nameof(StoreHelper), $"Adding item {item.name} to database...");
-                DatabaseHelper.Instance.AddOrUpdateItem(databaseStoreItem);
+                DatabaseHelper.TryRestoreComponentVersion(databaseStoreItem);
+                if (!DatabaseHelper.Instance.AddOrUpdateItem(databaseStoreItem))
+                    return OperationResultModel<EmptyResult>.FailureResult(HandleException(PrettyErrorCode.IO_GENERIC));
 
                 Dictionary<string, string> extraArgs = new()
                 {
@@ -685,35 +696,21 @@ namespace CDPIUI.Core.Store
         
         private string? GetReadyToUseRepoUrl(string? repoUrl, string? storeId)
         {
-            if (!Uri.TryCreate(repoUrl, UriKind.Absolute, out var repoUri))
+            var catalogUrl = GetItemInfoFromStoreId(storeId)?.version_control_link;
+            if (!string.IsNullOrWhiteSpace(catalogUrl)) return catalogUrl;
+
+            string? expectedHost = VersionControl switch
             {
+                SupportedVersionControls.GitHub => "github.com",
+                SupportedVersionControls.GitLab => "gitlab.com",
+                _ => null
+            };
+            if (Uri.TryCreate(repoUrl, UriKind.Absolute, out var uri) &&
+                string.Equals(uri.Host, expectedHost, StringComparison.OrdinalIgnoreCase))
                 return repoUrl;
-            }
-            string siteName = repoUri.GetLeftPart(UriPartial.Authority);
-            if (!string.IsNullOrEmpty(siteName))
-            {
-                if (VersionControl == SupportedVersionControls.GitHub)
-                {
-                    if (!siteName.Equals("github.com", StringComparison.CurrentCultureIgnoreCase))
-                    {
-                        var item = GetItemInfoFromStoreId(storeId);
-                        return item.version_control_link;
-                    }
-                }
-                else if (VersionControl == SupportedVersionControls.GitLab)
-                {
-                    if (!siteName.Equals("gitlab.com", StringComparison.CurrentCultureIgnoreCase))
-                    {
-                        var item = GetItemInfoFromStoreId(storeId);
-                        return item.version_control_link;
-                    }
-                }
-            }
 
-            return siteName;
+            return null;
         }
-
-        
 
         #region Handlers
         private void OnlineItemsInstallationService_DownloadWorkerErrorHappens(Tuple<string, ErrorModel> obj)

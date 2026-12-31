@@ -69,10 +69,8 @@ public sealed partial class ModernMainPage : TemplatePage, INotifyPropertyChange
         InitializeComponent();
         this.DataContext = this;
 
-        StoreHelper.Instance.ItemActionsStopped += Instance_ItemActionsStopped;
-        StoreHelper.Instance.ItemRemoved += Instance_ItemRemoved;
-
-        this.Loaded += ModernMainPage_Loaded;
+        Loaded += ModernMainPage_Loaded;
+        Unloaded += ModernMainPage_Unloaded;
 
         DateTime today = DateTime.Today;
         Random rnd = new Random();
@@ -86,14 +84,14 @@ public sealed partial class ModernMainPage : TemplatePage, INotifyPropertyChange
         }
     }
 
-    private void Instance_ItemRemoved(string obj)
+    private void StoreChanged(string id)
     {
-        CreateTiles();
-    }
-
-    private void Instance_ItemActionsStopped(string obj)
-    {
-        CreateTiles();
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (IsLoaded && (TileModels.Any(tile => tile.Id == id) ||
+                DatabaseHelper.Instance.GetItemById(id)?.Type == "component"))
+                CreateTiles();
+        });
     }
 
     private void CreateTiles()
@@ -116,9 +114,16 @@ public sealed partial class ModernMainPage : TemplatePage, INotifyPropertyChange
 
     private void ModernMainPage_Loaded(object sender, RoutedEventArgs e)
     {
+        StoreHelper.Instance.ItemActionsStopped += StoreChanged;
+        StoreHelper.Instance.ItemRemoved += StoreChanged;
         MainGridView.ItemsSource = TileModels;
         CreateTiles();
-        
+    }
+
+    private void ModernMainPage_Unloaded(object sender, RoutedEventArgs e)
+    {
+        StoreHelper.Instance.ItemActionsStopped -= StoreChanged;
+        StoreHelper.Instance.ItemRemoved -= StoreChanged;
     }
 
     private int MaxColumns()
@@ -147,7 +152,7 @@ public sealed partial class ModernMainPage : TemplatePage, INotifyPropertyChange
                 columns = 4;
             }
         }
-        columns = Math.Min(columns, MaxColumns());
+        columns = Math.Max(1, Math.Min(columns, MaxColumns()));
         ElementWidth = (pageWidth + 10) / columns;
         Spacing = columns != 1 ? 10 : 0;
     }

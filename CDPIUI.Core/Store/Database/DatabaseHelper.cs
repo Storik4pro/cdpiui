@@ -1,5 +1,6 @@
 ﻿using CDPIUI.Core.Basic;
 using CDPIUI.Core.Data;
+using CDPIUI.Core.Store.Data;
 using CDPIUI.Shared.Extentions;
 using CDPIUI.Shared;
 using Microsoft.Data.Sqlite;
@@ -236,7 +237,8 @@ namespace CDPIUI.Core.Store.Database
                 DownloadFileType = reader.IsDBNull(reader.GetOrdinal("DownloadFileType"))
                                 ? null : reader.GetString(reader.GetOrdinal("DownloadFileType")),
                 VersionControlType = reader.GetString(reader.GetOrdinal("VersionControlType")),
-                CurrentVersion = reader.GetString(reader.GetOrdinal("CurrentVersion")),
+                CurrentVersion = reader.IsDBNull(reader.GetOrdinal("CurrentVersion"))
+                                ? string.Empty : reader.GetString(reader.GetOrdinal("CurrentVersion")),
                 RequiredItemIds = reader.IsDBNull(reader.GetOrdinal("RequiredItemIds"))
                                 ? null : reader.GetString(reader.GetOrdinal("RequiredItemIds")).DeserializeTuples(),
                 DependentItemIds = reader.IsDBNull(reader.GetOrdinal("DependentItemIds"))
@@ -336,6 +338,33 @@ namespace CDPIUI.Core.Store.Database
             return UnprocessedOperationResultModel<EmptyResult>.SuccessResult();
         }
 
+        internal static bool TryRestoreComponentVersion(DatabaseStoreItem item)
+        {
+            if (item.Type != "component" || !string.IsNullOrWhiteSpace(item.CurrentVersion) ||
+                string.IsNullOrWhiteSpace(item.Directory)) return false;
+
+            // Recover empty versions left by older online installs from the installed package.
+            string manifestPath = Path.Combine(item.Directory, "init.json");
+            if (!File.Exists(manifestPath))
+            {
+                if (item.Id != HardcodedItemIds.ComponentIds[Components.Zapret2]) return false;
+                item.CurrentVersion = "1.0.8";
+                return true;
+            }
+            try
+            {
+                var manifest = JSON.JSONConvertor.LoadJson<LocalItemInitModel>(manifestPath);
+                if (manifest?.StoreId != item.Id || string.IsNullOrWhiteSpace(manifest?.Version)) return false;
+                item.CurrentVersion = manifest.Version;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Logger.Instance.CreateWarningLog(nameof(DatabaseHelper), $"Cannot read '{manifestPath}': {ex.Message}");
+                return false;
+            }
+        }
+
         public OperationResultModel<List<DatabaseStoreItem>> RestorePaths()
         {
             string baseDir = Directories.DataDirectory;
@@ -346,14 +375,14 @@ namespace CDPIUI.Core.Store.Database
             cmd.CommandText = "SELECT * FROM Items";
             using var reader = cmd.ExecuteReader();
 
-            var itemsToUpdate = new List<DatabaseStoreItem>();
-
+            List<DatabaseStoreItem> itemsToUpdate = [];
             List<DatabaseStoreItem> RestoreFailureItems = [];
 
             while (reader.Read())
             {
                 var item = CreateItemFromReader(reader);
 
+                bool pathChanged = false;
                 if (!item.Directory.StartsWith(baseDir) || !Directory.Exists(item.Directory))
                 {
                     string folderName = Path.GetFileName(item.Directory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
@@ -362,15 +391,18 @@ namespace CDPIUI.Core.Store.Database
                     if (Directory.Exists(newPath))
                     {
                         item.Directory = newPath;
-                        itemsToUpdate.Add(item);
+                        pathChanged = true;
                     }
                     else
                     {
                         RestoreFailureItems.Add(item);
                     }
                 }
-            }
 
+                bool versionRestored = TryRestoreComponentVersion(item);
+                if (pathChanged || versionRestored)
+                    itemsToUpdate.Add(item);
+            }
 
             foreach (var item in itemsToUpdate)
             {

@@ -88,7 +88,7 @@ namespace CDPIUI.Controls.Store
             if (!string.IsNullOrEmpty(operationId))
             {
                 string status = StoreHelper.Instance.GetQueueItemFromOperationId(operationId)?.DownloadStage;
-                PreferItemDownloadingStateActions(status);
+                PreferItemDownloadingStateActions(status, operationId);
             }
         }
 
@@ -414,7 +414,7 @@ namespace CDPIUI.Controls.Store
             TimeTextBlock.Text = UnitsParser.ConvertMinutesToPrettyText(time.Minutes);
         }
 
-        private void PreferItemDownloadingStateActions(string state)
+        private void PreferItemDownloadingStateActions(string state, string operationId)
         {
             ProgressBar.Visibility = Visibility.Visible;
             string stageHeaderText;
@@ -462,7 +462,7 @@ namespace CDPIUI.Controls.Store
                     break;
             }
 
-            BigStatusTextBlock.Text = stageHeaderText;
+            BigStatusTextBlock.Text = UnitsParser.FormatDownloadStage(stageHeaderText, operationId);
         }
 
         private void StoreHelper_ItemDownloadStageChanged(Tuple<string, string> obj)
@@ -473,7 +473,7 @@ namespace CDPIUI.Controls.Store
             if (StoreHelper.Instance.GetItemIdFromOperationId(operationId) != StoreId)
                 return;
 
-            PreferItemDownloadingStateActions(stage);
+            PreferItemDownloadingStateActions(stage, operationId);
         }
 
         private void Button_Click(object sender, RoutedEventArgs e)
