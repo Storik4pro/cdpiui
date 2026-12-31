@@ -381,7 +381,36 @@ namespace CDPIUI.Shared.Basic
         /// <param name="groupPath">Group path. "SYSTEM"/"DATA", for example</param>
         /// <param name="key">Key. "sampleKey", for example</param>
         /// <param name="value">Value to set</param>
-        public void SetValue<T>(IEnumerable<string> groupPath, string key, T value)
+        public void SetValue<T>(IEnumerable<string> groupPath, string key, T value) =>
+            SetValues<T>(groupPath, (key, value));
+
+        // Save related keys together so observers always see the completed group.
+        protected void SetValues<T>(IEnumerable<string> groupPath, params (string Key, T Value)[] values)
+        {
+            lock (_reloadLock)
+            {
+                foreach (var (key, value) in values)
+                    SetGroupValue(groupPath, key, value);
+                SaveSettings();
+            }
+            EnumPropertyChanged?.Invoke(groupPath);
+        }
+
+        protected (string?, string?) ReadStringPair(IEnumerable<string> groupPath, string firstKey, string secondKey)
+        {
+            lock (_reloadLock)
+            {
+                var group = _xDocument?.Root;
+                foreach (var name in groupPath)
+                    group = group?.Elements("Group").FirstOrDefault(g => (string?)g.Attribute("Name") == name);
+
+                string? Read(string key) => (string?)group?.Elements("Setting")
+                    .FirstOrDefault(s => (string?)s.Attribute("Key") == key)?.Attribute("Value");
+                return (Read(firstKey), Read(secondKey));
+            }
+        }
+
+        private void SetGroupValue<T>(IEnumerable<string> groupPath, string key, T value)
         {
             string type;
             string valueString;
@@ -446,9 +475,6 @@ namespace CDPIUI.Shared.Basic
                     new XAttribute("Type", type),
                     new XAttribute("Value", valueString)));
             }
-
-            SaveSettings();
-            EnumPropertyChanged?.Invoke(groupPath);
         }
 
         private static T? GetValueFromString<T>(string? value, string? type)
