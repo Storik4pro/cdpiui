@@ -17,13 +17,18 @@ namespace CDPIUI.Core.ComponentServices.Helpers
 
         private readonly Lazy<ConfigurationService> ConfigHelper;
 
-        public Action? ConfigListUpdated;
+        public event Action? ConfigListUpdated;
 
-        public ComponentHelper(string id)
+        // Applied after variable expansion and legacy conversion, only for the selected preset.
+        public static Func<DatabaseStoreItem, string, string>? StartupParametersFilter { get; set; }
+
+        public ComponentHelper(string id) : this(DatabaseHelper.Instance.GetItemById(id)
+            ?? throw new ArgumentException($"Component '{id}' is not installed.", nameof(id))) { }
+
+        internal ComponentHelper(DatabaseStoreItem item)
         {
-            Id = id;
-
-            DatabaseStoreItem = DatabaseHelper.Instance.GetItemById(Id);
+            Id = item.Id!;
+            DatabaseStoreItem = item;
 
             Directory = DatabaseStoreItem.Directory;
             ExecutablePath = Path.Combine(
@@ -94,18 +99,17 @@ namespace CDPIUI.Core.ComponentServices.Helpers
 
         public string GetStartupParams()
         {
-            string configId = 
-                SettingsManager.Instance.GetValue<string>(["CONFIGS", Id], "configId");
-            string configFile = 
-                SettingsManager.Instance.GetValue<string>(["CONFIGS", Id], "configFile");
+            var (configFile, configId) = SettingsManager.Instance.GetSelectedPreset(Id);
+            if (string.IsNullOrWhiteSpace(configFile) || string.IsNullOrWhiteSpace(configId))
+                return string.Empty;
 
             ConfigItem? config = ConfigHelper.IsValueCreated
-                ? ConfigHelper.Value.GetConfigItem(configFile!, configId!)
+                ? ConfigHelper.Value.GetConfigItem(configFile, configId)
                 : null;
 
             config ??= ConfigurationService.LoadConfigItemFromPack(
-                configFile!,
-                configId!,
+                configFile,
+                configId,
                 Id);
             if (config == null)
             {
@@ -116,7 +120,7 @@ namespace CDPIUI.Core.ComponentServices.Helpers
                 EnsureConvertedZapretStorageRegistered();
 
             string startupString = ConfigurationService.GetStartupParametersByConfigItem(config);
-            return startupString;
+            return StartupParametersFilter?.Invoke(DatabaseStoreItem!, startupString) ?? startupString;
         }
 
         public void PrepareSelectedConfig(string configFile, string configId)

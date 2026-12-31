@@ -23,6 +23,12 @@ namespace CDPIUI.Core
         private SettingsManager() : base(Directories.SettingsFilePath) { }
 
 
+        public (string? FileName, string? PackId) GetSelectedPreset(string componentId) =>
+            ReadStringPair(["CONFIGS", componentId], "configFile", "configId");
+
+        public void SetSelectedPreset(string componentId, string fileName, string packId) =>
+            SetValues<string>(["CONFIGS", componentId], ("configFile", fileName), ("configId", packId));
+
         protected override T GetDefaultValueForKey<T>(string group, string key)
         {
             string templatePath = Directories.TemplateSettingsFilePath;

@@ -5,9 +5,9 @@ namespace CDPIUI.Core.ComponentServices.Helpers
     public class ComponentItemsLoaderHelper
     {
 
-        private List<ComponentHelper> Components = [];
+        private volatile List<ComponentHelper> Components = [];
 
-        public Action? InitRequested;
+        public event Action? InitRequested;
 
         private static ComponentItemsLoaderHelper? _instance;
         private static readonly object _lock = new();
@@ -31,7 +31,7 @@ namespace CDPIUI.Core.ComponentServices.Helpers
         public void Init(bool forse = true)
         {
             if (!forse && Components.Count != 0) return;
-            Components.Clear();
+            List<ComponentHelper> components = [];
             List<DatabaseStoreItem> configItems = 
                 DatabaseHelper.Instance.GetItemsByType("component");
 
@@ -41,15 +41,15 @@ namespace CDPIUI.Core.ComponentServices.Helpers
                     !File.Exists(Path.Combine(item.Directory, item.Executable + ".exe")))
                     continue;
 
-                ComponentHelper componentHelper = new(item.Id!);
-                Components.Add(componentHelper);
+                components.Add(new ComponentHelper(item));
             }
+            Components = components;
             InitRequested?.Invoke();
         }
 
         public List<ComponentHelper> GetComponentHelpers()
         {
-            return Components;
+            return [.. Components];
         }
 
         public ComponentHelper? GetComponentHelperFromId(string id)

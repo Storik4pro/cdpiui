@@ -35,14 +35,9 @@ namespace CDPIUI.Core.ComponentServices
 
         public void UpdateTaskList()
         {
-            var _tasks = Tasks;
-            _ = StopAllTasks();
+            // Refresh registration without stopping unrelated running components.
             foreach (var item in DatabaseHelper.Instance.GetItemsByType("component"))
-            {
                 AddNewTask(item.Id!);
-                if (_tasks.FirstOrDefault(x => x.Id == item.Id)?.ProcessManager?.IsProcessRunning ?? false)
-                    _ = CreateAndRunNewTask(item.Id!);
-            }
         }
 
         public void RequestComponentItemsInit()
@@ -86,7 +81,7 @@ namespace CDPIUI.Core.ComponentServices
             {
                 await PipeHelper.SendSettingsPacket(
                             Shared.Pipe.Models.SettingsMessageIds.ComponentNotInstalled,
-                            new() { { "componentId", task.Id } });
+                            new() { { "componentId", id } });
             }
         }
 
