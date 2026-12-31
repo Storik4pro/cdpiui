@@ -502,11 +502,8 @@ internal sealed class MigrationImportService
             if (selectedPreset != null && activeComponent != null &&
                 presetFilesBySource.TryGetValue(selectedPreset.SourceRelativePath!, out string? configFile))
             {
-                SettingsManager.Instance.SetValue(
-                    ["CONFIGS", activeComponent.InstallItemId], "configId",
+                SettingsManager.Instance.SetSelectedPreset(activeComponent.InstallItemId, configFile,
                     SharedConstants.MigratedGoodbyeDpiUiStoreItemId);
-                SettingsManager.Instance.SetValue(
-                    ["CONFIGS", activeComponent.InstallItemId], "configFile", configFile);
                 applied++;
             }
         }
