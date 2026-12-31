@@ -364,8 +364,7 @@ namespace CDPIUI.Core.Communication
                 .GetComponentHelperFromId(componentId)
                 ?? throw new InvalidOperationException($"Component '{componentId}' was not found.");
 
-            SettingsManager.Instance.SetValue(["CONFIGS", componentId], "configFile", fileName);
-            SettingsManager.Instance.SetValue(["CONFIGS", componentId], "configId", packId);
+            SettingsManager.Instance.SetSelectedPreset(componentId, fileName, packId);
             componentHelper.ReInitConfigs();
         }
 
