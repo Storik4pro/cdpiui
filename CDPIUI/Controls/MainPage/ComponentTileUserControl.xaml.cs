@@ -3,7 +3,6 @@ using CDPIUI.Controls.ComponentSettings;
 using CDPIUI.Core;
 using CDPIUI.Core.ComponentServices;
 using CDPIUI.Core.ComponentServices.Helpers;
-using CDPIUI.Core.ComponentServices.Helpers.Configuration;
 using CDPIUI.Core.Store.Data;
 using CDPIUI.Core.Store.Database;
 using CDPIUI.Helper;
@@ -32,7 +31,6 @@ using System.Linq;
 using System.Reflection.PortableExecutable;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices.WindowsRuntime;
-using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using Windows.Foundation;
@@ -71,10 +69,10 @@ public sealed partial class ComponentTileUserControl : UserControl
     public ICommand ViewSettingsButtonClickCommand { get; }
     public ICommand ToggleProcessButtonClickCommand { get; }
 
-    private ObservableCollection<ConfigSelectorItem> _configItems = new();
+    private ComponentPresetListSubscription presetListSubscription;
     private ObservableCollection<ConfigSettingsItem> ConfigSettingsList = [];
     private ObservableCollection<FeaturesViewModel> AvailableFeaturesList = [];
-    private int configLoadVersion;
+    private int settingsVersion;
 
     
 
@@ -92,14 +90,12 @@ public sealed partial class ComponentTileUserControl : UserControl
         ViewSettingsButtonClickCommand = new RelayCommand(p => ViewSettingsButtonClick());
         ToggleProcessButtonClickCommand = new RelayCommand(p => ToggleProcessButtonClick());
 
-        ComponentTasksManager.Instance.TaskStateUpdated += TaskUpdated;
+        Loaded += ComponentTileUserControl_Loaded;
 
         CheckVisualState();
 
         this.SizeChanged += ComponentTileUserControl_SizeChanged;
 
-        ConfigChooseCombobox.ItemsSource = _configItems;
-        _configItems.CollectionChanged += ConfigItems_CollectionChanged;
         ConfigSettingsListView.ItemsSource = ConfigSettingsList;
         AdditionalFeaturesListView.ItemsSource = AvailableFeaturesList;
 
@@ -113,19 +109,18 @@ public sealed partial class ComponentTileUserControl : UserControl
         CheckVisualState();
     }
 
+    private void ComponentTileUserControl_Loaded(object sender, RoutedEventArgs e)
+    {
+        ComponentTasksManager.Instance.TaskStateUpdated += TaskUpdated;
+        Init();
+    }
+
     private void ComponentTileUserControl_Unloaded(object sender, RoutedEventArgs e)
     {
-        this.SizeChanged -= ComponentTileUserControl_SizeChanged;
-        this.Loaded -= ComponentTileUserControl_Unloaded;
-        _configItems.CollectionChanged -= ConfigItems_CollectionChanged;
         ComponentTasksManager.Instance.TaskStateUpdated -= TaskUpdated;
-
-        ComponentHelper componentHelper =
-            ComponentItemsLoaderHelper.Instance.GetComponentHelperFromId(
-                StoreId);
-        if (componentHelper is null) return;
-
-        componentHelper.ConfigListUpdated -= LoadConfigItems;
+        presetListSubscription?.Dispose();
+        presetListSubscription = null;
+        ++settingsVersion;
     }
 
     public void CheckVisualState()
@@ -151,8 +146,7 @@ public sealed partial class ComponentTileUserControl : UserControl
             if (string.Equals(value, GetValue(StoreIdProperty))) return;
             Debug.WriteLine($"Init for {value}, {GetValue(StoreIdProperty)}");
             SetValue(StoreIdProperty, value);
-            
-            Init();
+            if (IsLoaded) Init();
         }
     }
 
@@ -183,117 +177,54 @@ public sealed partial class ComponentTileUserControl : UserControl
         PreferTaskStateActions();
     }
 
-    private async void Init()
+    private void Init()
     {
-        TitleTextBlock.Text = DatabaseHelper.Instance.GetItemById(StoreId)?.ShortName ?? StoreId;
+        presetListSubscription?.Dispose();
+        ++settingsVersion;
+        string id = StoreId;
+        if (string.IsNullOrEmpty(id)) return;
+        var item = DatabaseHelper.Instance.GetItemById(id);
+        TitleTextBlock.Text = item?.ShortName ?? id;
+        if (item == null) return;
 
-        if (DatabaseHelper.Instance.IsItemInstalled(StoreId))
-        {
-            PreferTaskStateActions();
-
-            TileBackgroungBorder.Background = UIHelper.HexToSolidColorBrushConverter(DatabaseHelper.Instance.GetItemById(StoreId).BackgroudColor);
-
-            bool isAddToAutorun = SettingsManager.Instance.GetValue<bool>(["CONFIGS", StoreId], "usedForAutorun");
-            AutorunBadgeGrid.Visibility = isAddToAutorun ? Visibility.Visible : Visibility.Collapsed;
-            CheckComponentState();
-
-            string st = StoreId;
-
-            GetAvailableFeaturesForItem();
-
-            await Task.Run(() => LoadConfigInfo(st));
-        }
+        PreferTaskStateActions();
+        TileBackgroungBorder.Background = UIHelper.HexToSolidColorBrushConverter(item.BackgroudColor);
+        bool autorun = SettingsManager.Instance.GetValue<bool>(["CONFIGS", id], "usedForAutorun");
+        AutorunBadgeGrid.Visibility = autorun ? Visibility.Visible : Visibility.Collapsed;
+        GetAvailableFeaturesForItem();
+        presetListSubscription = new(id, ConfigChooseCombobox, ToggleVisibility, InitConfigSettings);
     }
 
-    private async Task LoadConfigInfo(string storeId)
+    private async void InitConfigSettings(ConfigSelectorItem selected)
     {
-        LoadConfigItems(storeId);
+        int request = ++settingsVersion;
+        ConfigSettingsLoadFailureTextBlock.Visibility = Visibility.Visible;
+        ConfigSettingsList.Clear();
+        if (selected == null) return;
 
-        ComponentHelper componentHelper =
-            ComponentItemsLoaderHelper.Instance.GetComponentHelperFromId(
-                storeId);
-        if (componentHelper is null) return;
-
-        await InitConfigSettings(storeId);
-        await Task.CompletedTask;
-
-        componentHelper.ConfigListUpdated += LoadConfigItems;
-    }
-
-    private Task<ConfigSelectorItem> GetSelectedItemAsync()
-    {
-        if (DispatcherQueue.HasThreadAccess)
+        var component = ComponentItemsLoaderHelper.Instance.GetComponentHelperFromId(StoreId);
+        if (component == null) return;
+        try
         {
-            return Task.FromResult(
-                ConfigChooseCombobox.SelectedItem as ConfigSelectorItem);
-        }
-
-        var tcs = new TaskCompletionSource<ConfigSelectorItem?>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-
-        bool queued = DispatcherQueue.TryEnqueue(() =>
-        {
-            try
+            var settings = await Task.Run(() =>
             {
-                tcs.SetResult(
-                    ConfigChooseCombobox.SelectedItem as ConfigSelectorItem);
-            }
-            catch (Exception ex)
-            {
-                tcs.SetException(ex);
-            }
-        });
-
-        if (!queued)
-        {
-            tcs.SetException(
-                new InvalidOperationException());
-        }
-
-        return tcs.Task;
-    }
-
-    private async Task InitConfigSettings(string storeId)
-    {
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            ConfigSettingsLoadFailureTextBlock.Visibility = Visibility.Visible;
-            ConfigSettingsList.Clear();
-        });
-        var sel = await GetSelectedItemAsync();
-        if (sel == null)
-            return;
-
-        ComponentHelper componentHelper =
-                ComponentItemsLoaderHelper.Instance.GetComponentHelperFromId(
-                    storeId);
-        if (componentHelper is null) return;
-
-        List<VariableItem> variables = componentHelper.GetConfigHelper().GetVariables(sel.FileName, sel.PackId);
-        List<string> toggleLists = componentHelper.GetConfigHelper().GetToggleLists(sel.FileName, sel.PackId);
-
-        if (variables.Count > 0 || toggleLists.Count > 0)
-        {
-            foreach (var variable in variables)
-            {
-                DispatcherQueue.TryEnqueue(() =>
-                {
-                    ConfigSettingsList.Add(new()
+                var configs = component.GetConfigHelper();
+                return configs.GetVariables(selected.FileName, selected.PackId)
+                    .Select(variable => new ConfigSettingsItem
                     {
-                        DisplayName = $"{componentHelper.GetConfigHelper().GetLocalizedConfigVarName(variable.name, sel.PackId)}",
+                        DisplayName = configs.GetLocalizedConfigVarName(variable.name, selected.PackId),
                         Id = variable.name,
                         Value = variable.value
-                    });
-                });
-            }
+                    }).ToList();
+            });
+            if (request != settingsVersion) return;
+            foreach (var setting in settings) ConfigSettingsList.Add(setting);
+            if (settings.Count > 0) ConfigSettingsLoadFailureTextBlock.Visibility = Visibility.Collapsed;
         }
-        DispatcherQueue.TryEnqueue(() =>
+        catch (Exception ex)
         {
-            if (ConfigSettingsList.Count > 0)
-            {
-                 ConfigSettingsLoadFailureTextBlock.Visibility = Visibility.Collapsed;
-            }
-        });
+            Core.Basic.Logger.Instance.CreateWarningLog(nameof(ComponentTileUserControl), ex.ToString());
+        }
     }
 
     private void GetAvailableFeaturesForItem()
@@ -431,79 +362,6 @@ public sealed partial class ComponentTileUserControl : UserControl
                 new DrillInNavigationTransitionInfo());
     }
 
-    private void LoadConfigItems()
-    {
-        LoadConfigItems(StoreId);
-    }
-
-    private async void LoadConfigItems(string storeId)
-    {
-        int loadVersion = Interlocked.Increment(ref configLoadVersion);
-
-        ComponentItemsLoaderHelper.Instance.Init(forse:false);
-
-        ComponentHelper componentHelper =
-            ComponentItemsLoaderHelper.Instance.GetComponentHelperFromId(
-                storeId);
-
-        if (componentHelper is null)
-            return;
-
-        List<ConfigItem> items;
-        try
-        {
-            items = await Task.Run(() =>
-                componentHelper.GetConfigHelper().GetConfigItems().ToList());
-        }
-        catch (Exception ex)
-        {
-            CDPIUI.Core.Basic.Logger.Instance.CreateWarningLog(
-                nameof(ComponentTileUserControl),
-                $"Cannot load configs for component '{storeId}': {ex}");
-            items = [];
-        }
-
-        DispatcherQueue.TryEnqueue(() =>
-            ApplyLoadedConfigItems(storeId, loadVersion, items));
-    }
-
-    private void ApplyLoadedConfigItems(
-        string componentId,
-        int loadVersion,
-        IReadOnlyList<ConfigItem> items)
-    {
-        if (loadVersion != configLoadVersion ||
-            !string.Equals(componentId, StoreId, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        _configItems.Clear();
-
-        foreach (ConfigItem item in items)
-        {
-            ConfigSelectorItem configItem = new()
-            {
-                FileName = item.file_name,
-                PackId = item.packId,
-                DisplayName = item.name,
-                PackDisplayName = DatabaseHelper.Instance.GetItemById(item.packId)?.ShortName ?? item.packId,
-                IsLegacyConfig = item.IsLegacy
-            };
-
-            _configItems.Add(configItem);
-        }
-
-        if (_configItems.Count == 0)
-        {
-            ToggleVisibility(false);
-        }
-        else
-        {
-            ToggleVisibility(true);
-        }
-    }
-
     private void ToggleVisibility(bool visible)
     {
         if (!visible)
@@ -518,70 +376,16 @@ public sealed partial class ComponentTileUserControl : UserControl
         }
     }
 
-    private async void ConfigChooseCombobox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (ConfigChooseCombobox.SelectedItem is ConfigSelectorItem sel)
-        {
-            string oldCfg = SettingsManager.Instance.GetValue<string>(["CONFIGS", StoreId], "configFile");
-            string oldId = SettingsManager.Instance.GetValue<string>(["CONFIGS", StoreId], "configId");
-            SettingsManager.Instance.SetValue<string>(["CONFIGS", StoreId], "configFile", sel.FileName);
-            SettingsManager.Instance.SetValue<string>(["CONFIGS", StoreId], "configId", sel.PackId);
-
-            ComponentHelper componentHelper =
-                ComponentItemsLoaderHelper.Instance.GetComponentHelperFromId(StoreId);
-            if (componentHelper != null)
-            {
-                try
-                {
-                    await Task.Run(() => componentHelper.PrepareSelectedConfig(sel.FileName, sel.PackId));
-                }
-                catch (Exception ex)
-                {
-                    CDPIUI.Core.Basic.Logger.Instance.CreateWarningLog(
-                        nameof(ComponentTileUserControl),
-                        $"Cannot prepare selected config '{sel.PackId}/{sel.FileName}': {ex}");
-                }
-            }
-
-            await InitConfigSettings(StoreId);
-
-            if ((oldCfg != sel.FileName || oldId != sel.PackId) && await ComponentTasksManager.Instance.IsTaskRunned(StoreId)) await ComponentTasksManager.Instance.RestartTask(StoreId);
-        }
-    }
-
-    private void ApplySavedSelection()
-    {
-        var savedFile = SettingsManager.Instance.GetValue<string>(["CONFIGS", StoreId], "configFile");
-        var savedPackId = SettingsManager.Instance.GetValue<string>(["CONFIGS", StoreId], "configId");
-
-        if (string.IsNullOrEmpty(savedFile) || string.IsNullOrEmpty(savedPackId))
-            return;
-
-        var match = _configItems
-            .FirstOrDefault(ci => ci.FileName == savedFile
-                               && ci.PackId == savedPackId);
-        if (match != null)
-            ConfigChooseCombobox.SelectedItem = match;
-    }
-
-    private void ConfigItems_CollectionChanged(object sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
-    {
-        ApplySavedSelection();
-    }
-
     private async void ConfigSettingToggleSwitch_Toggled(object sender, RoutedEventArgs e)
     {
-        bool value = (sender as ToggleSwitch).IsOn;
-        string id = (string)(sender as ToggleSwitch).Tag;
+        if (sender is not ToggleSwitch { DataContext: ConfigSettingsItem item } toggle ||
+            !ConfigSettingsList.Contains(item) || item.Value == toggle.IsOn ||
+            ConfigChooseCombobox.SelectedItem is not ConfigSelectorItem sel) return;
 
-        var item = ConfigSettingsList.FirstOrDefault((x) => x.Id == id);
-        if (item == null) return;
-
-        var sel = ConfigChooseCombobox.SelectedItem as ConfigSelectorItem;
-        if (sel == null) return;
-
-        ComponentHelper componentHelper = ComponentItemsLoaderHelper.Instance.GetComponentHelperFromId(StoreId);
-        componentHelper.GetConfigHelper().ChangeVariableValue(sel.FileName, sel.PackId, id, value);
+        var component = ComponentItemsLoaderHelper.Instance.GetComponentHelperFromId(StoreId);
+        if (component == null) return;
+        item.Value = toggle.IsOn;
+        component.GetConfigHelper().ChangeVariableValue(sel.FileName, sel.PackId, item.Id, item.Value);
 
         if (await ComponentTasksManager.Instance.IsTaskRunned(StoreId)) _ = ComponentTasksManager.Instance.RestartTask(StoreId);
     }
