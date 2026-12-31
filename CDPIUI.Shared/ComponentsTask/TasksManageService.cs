@@ -1,9 +1,6 @@
-﻿using CDPIUI.Shared.PrettyErrorConvertionService;
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
-using System.Threading;
 using System.Threading.Tasks;
 
 namespace CDPIUI.Shared.ComponentsTask
@@ -14,10 +11,13 @@ namespace CDPIUI.Shared.ComponentsTask
     /// <typeparam name="T">Process service</typeparam>
     public class TasksManageService<T> where T : IProcessService, new()
     {
-        /// <summary>
-        /// Tasks list
-        /// </summary>
-        public readonly List<TaskModel<T>> Tasks = [];
+        private readonly List<TaskModel<T>> tasks = [];
+
+        // Pipe callbacks can change the list while a UI or an async operation enumerates it.
+        public IReadOnlyList<TaskModel<T>> Tasks
+        {
+            get { lock (tasks) return tasks.ToArray(); }
+        }
 
         /// <summary>
         /// Invokes where some task added or removed
@@ -41,196 +41,62 @@ namespace CDPIUI.Shared.ComponentsTask
 
         public TasksManageService() { }
 
-        private readonly SemaphoreSlim _taskOperationLock = new(1, 1);
-
-        /// <summary>
-        /// Set lock; get <see cref="TaskModel{T}"/> from <see cref="string"/> Id; then release lock
-        /// </summary>
-        /// <param name="id">Task Id</param>
-        /// <returns>Requested <see cref="TaskModel{T}"/> if task with <see cref="TaskModel{T}.Id"/> exist, otherwise <see cref="null"/></returns>
-        public async Task<TaskModel<T>?> GetTaskFromId(string id)
+        public Task<TaskModel<T>?> GetTaskFromId(string id)
         {
-            await _taskOperationLock.WaitAsync();
-            try
-            {
-                var existTask = Tasks.FirstOrDefault(t => t.Id == id);
-                if (existTask != null)
-                {
-                    return existTask;
-                }
-            }
-            catch { }
-            finally
-            {
-                _taskOperationLock.Release();
-            }
-            return null;
+            lock (tasks)
+                return Task.FromResult<TaskModel<T>?>(tasks.FirstOrDefault(task => task.Id == id));
         }
 
-        /// <summary>
-        /// Add new task to task list
-        /// </summary>
-        /// <param name="id">Task Id</param>
-        public async void AddNewTask(string id)
+        private TaskModel<T> GetOrAddTask(string id, out bool added, bool? setupComplete = null)
         {
-            var t = await GetTaskFromId(id);
-            if (t != null) return;
-
-            await _taskOperationLock.WaitAsync();
-
-            var processManager = new T() { Id = id };
-            processManager.ProcessStateChanged += HandleProcessStateUpdate;
-            processManager.ShowErrorMessageWindow += HandleShowErrorMessageWindow;
-
-            try
+            TaskModel<T> task;
+            lock (tasks)
             {
-                Tasks.Add(new() { Id = id, ProcessManager = processManager });
-            }
-            catch { }
-            finally
-            {
-                _taskOperationLock.Release();
+                var existing = tasks.FirstOrDefault(t => t.Id == id);
+                added = existing == null;
+                if (existing != null)
+                {
+                    if (setupComplete.HasValue) existing.IsSetupComplete = setupComplete;
+                    return existing;
+                }
+
+                T processManager = new() { Id = id };
+                processManager.ProcessStateChanged += HandleProcessStateUpdate;
+                processManager.ShowErrorMessageWindow += HandleShowErrorMessageWindow;
+                task = new() { Id = id, ProcessManager = processManager, IsSetupComplete = setupComplete };
+                tasks.Add(task);
             }
 
             TaskListUpdated?.Invoke();
+            return task;
         }
 
-        /// <summary>
-        /// Add new task to task list, run associated <see cref="IProcessService"/>
-        /// </summary>
-        /// <param name="id">Task Id</param>
-        public async Task CreateAndRunNewTask(string id)
+        public void AddNewTask(string id) => GetOrAddTask(id, out _);
+
+        public Task CreateAndRunNewTask(string id) =>
+            StartTaskAsync(id, process => process.StartProcess());
+
+        public virtual Task CreateAndRunNewTask(string id, string executable, string args) =>
+            StartTaskAsync(id, process => process.StartProcess(executable, args));
+
+        public Task CreateAndRunNewTask(string id, string args) =>
+            StartTaskAsync(id, process => process.StartProcess(args, null));
+
+        private async Task StartTaskAsync(string id, Func<T, Task> start)
         {
-            var t = await GetTaskFromId(id);
-            if (t != null)
+            var task = GetOrAddTask(id, out bool added);
+            await task.OperationLock.WaitAsync();
+            try
             {
-                await StopTask(id);
-                await t.ProcessManager.StartProcess();
+                if (!added) await task.ProcessManager.StopProcess();
+                await start(task.ProcessManager);
             }
-            else
-            {
-                T processManager = new() { Id = id };
-                processManager.ProcessStateChanged += HandleProcessStateUpdate;
-                processManager.ShowErrorMessageWindow += HandleShowErrorMessageWindow;
-                await processManager.StartProcess();
-
-                await _taskOperationLock.WaitAsync();
-                try
-                {
-                    Tasks.Add(new() { Id = id, ProcessManager = processManager });
-                }
-                catch { }
-                finally
-                {
-                    _taskOperationLock.Release();
-                }
-                TaskListUpdated?.Invoke();
-            }
-        }
-        /// <summary>
-        /// Add new task to task list, run associated <see cref="IProcessService"/> with custom executable
-        /// </summary>
-        /// <param name="id">Task Id</param>
-        /// <param name="executable">Executable</param>
-        /// <param name="args">Command-line flags</param>
-        public virtual async Task CreateAndRunNewTask(string id, string executable, string args)
-        {
-            var t = await GetTaskFromId(id);
-            if (t != null)
-            {
-                await StopTask(id);
-                await t.ProcessManager.StartProcess(executable, args);
-            }
-            else
-            {
-                await _taskOperationLock.WaitAsync();
-
-                T processManager = new() { Id = id };
-                processManager.ProcessStateChanged += HandleProcessStateUpdate;
-                processManager.ShowErrorMessageWindow += HandleShowErrorMessageWindow;
-                await processManager.StartProcess(executable, args);
-
-                try
-                {
-                    Tasks.Add(new() { Id = id, ProcessManager = processManager });
-                }
-                catch { }
-                finally
-                {
-                    _taskOperationLock.Release();
-                }
-                TaskListUpdated?.Invoke();
-            }
+            finally { task.OperationLock.Release(); }
         }
 
-        /// <summary>
-        /// Add new task to task list, run associated <see cref="IProcessService"/> only with Id
-        /// </summary>
-        /// <param name="id">Task Id</param>
-        /// <param name="args">Command-line flags</param>
-        public async Task CreateAndRunNewTask(string id, string args)
+        public void SetTaskStatus(string id, bool isSetupComplete)
         {
-            var t = await GetTaskFromId(id);
-            if (t != null)
-            {
-                await StopTask(id);
-                await t.ProcessManager.StartProcess(args, null);
-            }
-            else
-            {
-                await _taskOperationLock.WaitAsync();
-
-                T processManager = new() { Id = id };
-                processManager.ProcessStateChanged += HandleProcessStateUpdate;
-                processManager.ShowErrorMessageWindow += HandleShowErrorMessageWindow;
-                await processManager.StartProcess(args, null);
-
-                try
-                {
-                    Tasks.Add(new() { Id = id, ProcessManager = processManager });
-                }
-                catch { }
-                finally
-                {
-                    _taskOperationLock.Release();
-                }
-                TaskListUpdated?.Invoke();
-            }
-        }
-
-        /// <summary>
-        /// Set setup status for task
-        /// </summary>
-        /// <param name="id">Task Id</param>
-        /// <param name="isSetupComplete">Is task with <see cref="string"/> Id ready to run</param>
-        public async void SetTaskStatus(string id, bool isSetupComplete)
-        {
-            var targetTask = await GetTaskFromId(id);
-            if (targetTask != null)
-            {
-                targetTask.IsSetupComplete = isSetupComplete;
-            }
-            else
-            {
-                await _taskOperationLock.WaitAsync();
-
-                T processManager = new() { Id = id };
-                processManager.ProcessStateChanged += HandleProcessStateUpdate;
-                processManager.ShowErrorMessageWindow += HandleShowErrorMessageWindow;
-
-                try
-                {
-                    Tasks.Add(new() { Id = id, ProcessManager = processManager, IsSetupComplete = isSetupComplete });
-                }
-                catch { }
-                finally
-                {
-                    _taskOperationLock.Release();
-                }
-
-                TaskListUpdated?.Invoke();
-            }
-
+            GetOrAddTask(id, out _, isSetupComplete);
             TaskSetupStateUpdated?.Invoke(Tuple.Create(id, isSetupComplete));
         }
 
@@ -256,37 +122,30 @@ namespace CDPIUI.Shared.ComponentsTask
         /// <returns></returns>
         public async Task StopTask(string id)
         {
-            var existTask = await GetTaskFromId(id);
-            if (existTask != null)
-            {
-                await existTask.ProcessManager.StopProcess();
-            }
+            var task = await GetTaskFromId(id);
+            if (task != null) await StopTaskAsync(task);
         }
 
-        /// <summary>
-        /// Stop task asynchronously, then remove it from tasks list
-        /// </summary>
-        /// <param name="id">Task Id</param>
-        /// <returns></returns>
+        private static async Task StopTaskAsync(TaskModel<T> task)
+        {
+            await task.OperationLock.WaitAsync();
+            try { await task.ProcessManager.StopProcess(); }
+            finally { task.OperationLock.Release(); }
+        }
+
         public async Task StopAndRemoveTaskAsync(string id)
         {
-            var existTask = await GetTaskFromId(id);
-
-            await _taskOperationLock.WaitAsync();
-            try
+            TaskModel<T>? task;
+            lock (tasks)
             {
-
-                if (existTask != null)
-                {
-                    await existTask.ProcessManager.StopProcess();
-                    Tasks.Remove(existTask);
-
-                    TaskListUpdated?.Invoke();
-                }
+                task = tasks.FirstOrDefault(t => t.Id == id);
+                if (task == null) return;
+                tasks.Remove(task);
+                task.ProcessManager.ProcessStateChanged -= HandleProcessStateUpdate;
+                task.ProcessManager.ShowErrorMessageWindow -= HandleShowErrorMessageWindow;
             }
-            catch { }
-            finally { _taskOperationLock.Release(); }
-
+            try { await StopTaskAsync(task); }
+            finally { TaskListUpdated?.Invoke(); }
         }
 
         /// <summary>
@@ -299,7 +158,9 @@ namespace CDPIUI.Shared.ComponentsTask
             var existTask = await GetTaskFromId(id);
             if (existTask != null)
             {
-                await existTask.ProcessManager.RestartProcess();
+                await existTask.OperationLock.WaitAsync();
+                try { await existTask.ProcessManager.RestartProcess(); }
+                finally { existTask.OperationLock.Release(); }
             }
         }
 
@@ -309,19 +170,8 @@ namespace CDPIUI.Shared.ComponentsTask
         /// </summary>
         public async Task StopAllTasks()
         {
-            await _taskOperationLock.WaitAsync();
-            try
-            {
-                foreach (var task in Tasks)
-                {
-                    await task.ProcessManager.StopProcess();
-                }
-            }
-            catch { }
-            finally
-            {
-                _taskOperationLock.Release();
-            }
+            foreach (var task in Tasks)
+                await StopTaskAsync(task);
         }
 
         /// <summary>

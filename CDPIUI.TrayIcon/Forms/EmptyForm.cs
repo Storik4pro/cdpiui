@@ -96,9 +96,10 @@ namespace CDPIUI.TrayIcon.Forms
 
         private string GetCurrentIcon()
         {
+            var tasks = TasksHelper.Instance.Tasks;
             int rt = 0;
 
-            foreach (var task in TasksHelper.Instance.Tasks)
+            foreach (var task in tasks)
             {
                 if (task.ProcessManager.IsProcessRunning)
                 {
@@ -110,7 +111,7 @@ namespace CDPIUI.TrayIcon.Forms
             {
                 return "trayLogoStopped";
             }
-            else if (rt == TasksHelper.Instance.Tasks.Count)
+            else if (rt == tasks.Count)
             {
                 return "trayLogoStarted";
             }

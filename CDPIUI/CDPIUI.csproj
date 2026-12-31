@@ -167,6 +167,8 @@
     <None Remove="Windows\OfflineHelpWindow.xaml" />
     <None Remove="Windows\PrepareWindow.xaml" />
     <None Remove="Windows\ProxySetupUtilWindow.xaml" />
+    <None Remove="Windows\AppFilterWindow.xaml" />
+    <None Remove="Windows\Messages\InstalledAppsWindow.xaml" />
     <None Remove="Windows\ConfigImportUtilWindow.xaml" />
     <None Remove="Windows\TroubleshootingWindow.xaml" />
     <None Remove="Windows\WelcomeWindow.xaml" />
@@ -492,8 +494,8 @@
   <PropertyGroup Label="Globals">
     <WebView2LoaderPreference>Static</WebView2LoaderPreference>
     <ApplicationIcon>Assets\favicon.ico</ApplicationIcon>
-    <FileVersion>1.0.4.0</FileVersion>
-    <AssemblyVersion>1.0.4.0</AssemblyVersion>
+    <FileVersion>1.0.5.0</FileVersion>
+    <AssemblyVersion>1.0.5.0</AssemblyVersion>
     <WebView2EnableCsWinRTProjection>True</WebView2EnableCsWinRTProjection>
     <RunPostBuildEvent>OnOutputUpdated</RunPostBuildEvent>
     <WebView2DispatchAdapterNamespace>CDPIUI</WebView2DispatchAdapterNamespace>
@@ -773,6 +775,12 @@
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Update="Windows\ProxySetupUtilWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Update="Windows\AppFilterWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+    </Page>
+    <Page Update="Windows\Messages\InstalledAppsWindow.xaml">
       <Generator>MSBuild:Compile</Generator>
     </Page>
     <Page Update="Windows\ConfigImportUtilWindow.xaml">

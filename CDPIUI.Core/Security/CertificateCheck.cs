@@ -40,36 +40,46 @@ namespace CDPIUI.Core.Security
 
         private static async Task<bool> OpenAndCompareCatalogFile(string catalogFile, string compareDirectory)
         {
-            X509Certificate catalogFileSign = X509Certificate.CreateFromSignedFile(catalogFile);
+            using X509Certificate catalogFileSign = X509Certificate.CreateFromSignedFile(catalogFile);
             if (!Secret.TrustedCertificates.Contains(catalogFileSign.GetCertHashString()))
             {
                 throw new CertificateNotTrusted("Certificate not trusted");
             }
             
-            ProcessStartInfo startInfo = new ProcessStartInfo();
+            ProcessStartInfo startInfo = new()
+            {
+                FileName = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+                Arguments = "-NoProfile -NonInteractive -Command \"Test-FileCatalog " +
+                    "-CatalogFilePath $env:CDPIUI_CATALOG -Path $env:CDPIUI_PACK -FilesToSkip catalog.cat\"",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            // Windows PowerShell must load its own Security module even if CDPIUI was started from pwsh.
+            startInfo.Environment.Remove("PSModulePath");
+            startInfo.Environment["CDPIUI_CATALOG"] = catalogFile;
+            startInfo.Environment["CDPIUI_PACK"] = compareDirectory;
 
-            startInfo.FileName = @"powershell.exe";
-            startInfo.Arguments = 
-                $"Test-FileCatalog " +
-                $"-CatalogFilePath \'{catalogFile}\' " +
-                $"-Path \'{compareDirectory}\' " +
-                $"-FilesToSkip catalog.cat";
-            startInfo.RedirectStandardOutput = true;
-            startInfo.RedirectStandardError = true;
-            startInfo.UseShellExecute = false;
-            startInfo.CreateNoWindow = true;
-
-            Process process = new Process();
-            
-            process.StartInfo = startInfo;
+            using var process = new Process { StartInfo = startInfo };
             process.Start();
-            await process.WaitForExitAsync();
+            // Drain both redirected pipes before waiting for Test-FileCatalog to exit.
+            var output = process.StandardOutput.ReadToEndAsync();
+            var errors = process.StandardError.ReadToEndAsync();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+            try
+            {
+                await process.WaitForExitAsync(timeout.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                if (!process.HasExited) process.Kill();
+                throw;
+            }
+            await Task.WhenAll(output, errors);
 
-            string output = process.StandardOutput.ReadToEnd().ReplaceLineEndings("");
-            if (string.Equals("Valid", output, StringComparison.OrdinalIgnoreCase))
-                return true;
-            else 
-                return false;
+            return process.ExitCode == 0 &&
+                string.Equals((await output).Trim(), "Valid", StringComparison.OrdinalIgnoreCase);
         }
     }
 }

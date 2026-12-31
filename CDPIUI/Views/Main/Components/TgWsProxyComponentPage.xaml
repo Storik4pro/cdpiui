@@ -54,8 +54,7 @@
                         <lcontrol:ConfigSelector
                             x:Name="ConfigChooseCombobox"
                             MinWidth="400"
-                            Height="47"
-                            SelectionChanged="ConfigChooseCombobox_SelectionChanged" />
+                            Height="47" />
                     </controls:SettingsCard>
                     <StackPanel x:Name="TilesStackPanel" Visibility="Collapsed" Spacing="20">
                         <StackPanel.ChildrenTransitions>

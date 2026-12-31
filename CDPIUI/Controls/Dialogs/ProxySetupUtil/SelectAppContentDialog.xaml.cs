@@ -1,5 +1,6 @@
 using CDPIUI.ViewModels;
 using Microsoft.UI.Xaml;
+using CDPIUI.AddOns.AppFilter;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Data;
@@ -9,7 +10,6 @@ using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
@@ -51,11 +51,21 @@ public sealed partial class SelectAppContentDialog : ContentDialog
     public ObservableCollection<SelectedApplicationInfo> _applications { get; private set; } = [];
 
     private ILocalizer localizer = Localizer.Get();
-    public SelectAppContentDialog(List<SelectedApplicationInfo> applications)
+    private readonly AppFilterWindow filterWindow;
+
+    public SelectAppContentDialog(List<SelectedApplicationInfo> applications, AppFilterWindow filterWindow = null)
     {
+        this.filterWindow = filterWindow;
         InitializeComponent();
-        this.DataContext = this;
         RemoveAppClickCommand = new RelayCommand(p => RemoveApp((SelectedApplicationInfo)p));
+        this.DataContext = this;
+
+        if (filterWindow != null)
+        {
+            ChooseFromList.Visibility = Visibility.Visible;
+            ClassicAppInstructions.Visibility = Visibility.Collapsed;
+            Uids.SetUid(ClassicAppTextBox, "CL_ProcessNameTextBox");
+        }
 
         AuditVisibility();
 
@@ -63,6 +73,19 @@ public sealed partial class SelectAppContentDialog : ContentDialog
 
         foreach (var app in applications)
             _applications.Add(app);
+    }
+
+    public static string DescribeApplications(IEnumerable<string> names)
+    {
+        var localizer = Localizer.Get();
+        var applications = names.ToList();
+        if (applications.Count == 0)
+            return localizer.GetLocalizedString("ApplicationListIsEmpty");
+
+        string list = string.Join(", ", applications.Take(3));
+        if (applications.Count > 3)
+            list += " " + string.Format(localizer.GetLocalizedString("AndMore"), applications.Count - 3);
+        return string.Format(localizer.GetLocalizedString("SelectedAppsSettingsCardDescription"), list);
     }
 
     private SelectAppContentDialogResult GetResult()
@@ -109,8 +132,22 @@ public sealed partial class SelectAppContentDialog : ContentDialog
         }
     }
 
+    private bool CanAddProcess(string name) => name != null && !_applications.Any(app =>
+        string.Equals(name, app.FullPath, StringComparison.OrdinalIgnoreCase));
+
     private void AuditVisibility()
     {
+        if (filterWindow != null)
+        {
+            string name = Zapret2AppFilter.GetProcessName(ClassicAppTextBox.Text);
+            CheckAppType(SelectedAppType.ClassicApp);
+            bool canAdd = CanAddProcess(name);
+            AddApplicationButton.IsEnabled = canAdd;
+            ApplicationPreviewGrid.Visibility = canAdd ? Visibility.Visible : Visibility.Collapsed;
+            ApplicationPreviewTextBlock.Text = canAdd ? name : string.Empty;
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(ClassicAppTextBox.Text) && string.IsNullOrWhiteSpace(UniversalAppTextBox.Text))
         {
             CheckAppType(SelectedAppType.None);
@@ -132,13 +169,30 @@ public sealed partial class SelectAppContentDialog : ContentDialog
     private void ClassicAppTextBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         AuditVisibility();
-        ApplicationPreviewTextBlock.Text = ClassicAppTextBox.Text;
+        if (filterWindow == null)
+            ApplicationPreviewTextBlock.Text = ClassicAppTextBox.Text;
     }
 
     private void UniversalAppTextBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         AuditVisibility();
         ApplicationPreviewTextBlock.Text = UniversalAppTextBox.Text;
+    }
+
+    private async void ChooseFromList_Click(object sender, RoutedEventArgs e)
+    {
+        if (filterWindow == null || !ChooseFromList.IsEnabled) return;
+        ChooseFromList.IsEnabled = false;
+        try
+        {
+            var selected = await InstalledAppsWindow.PickAsync(filterWindow, CanAddProcess);
+            if (selected != null)
+                AddApplication(SelectAppContentDialogResult.ClassicApp, selected.ProcessName, selected.Name);
+        }
+        finally
+        {
+            ChooseFromList.IsEnabled = true;
+        }
     }
 
     private async void FolderChooseButton_Click(object sender, RoutedEventArgs e)
@@ -200,6 +254,7 @@ public sealed partial class SelectAppContentDialog : ContentDialog
     private void RemoveApp(SelectedApplicationInfo model)
     {
         _applications.Remove(model);
+        AuditVisibility();
     }
 
     private void Clean()
@@ -207,18 +262,24 @@ public sealed partial class SelectAppContentDialog : ContentDialog
         ClassicAppTextBox.Text = string.Empty;
         UniversalAppTextBox.Text = string.Empty;
         ApplicationPreviewTextBlock.Text = string.Empty;
-        CheckAppType(SelectedAppType.None);
+        AuditVisibility();
     }
 
     private void AddApplicationButton_Click(object sender, RoutedEventArgs e)
     {
+        if (!AddApplicationButton.IsEnabled) return;
+        string path = ApplicationPreviewTextBlock.Text;
+        AddApplication(GetResult(), path, Path.GetFileNameWithoutExtension(path));
+    }
+
+    private void AddApplication(SelectAppContentDialogResult type, string path, string displayName)
+    {
         _applications.Add(new()
         {
-            AppType = GetResult(),
-            DisplayName = Path.GetFileNameWithoutExtension(ApplicationPreviewTextBlock.Text),
-            FullPath = ApplicationPreviewTextBlock.Text,
+            AppType = type,
+            DisplayName = displayName,
+            FullPath = path,
         });
-        Debug.WriteLine(_applications.Count);
         Clean();
     }
 

@@ -227,24 +227,11 @@ namespace CDPIUI.TrayIcon.Helper.Basic
                     return;
 
                 case SettingsMessageIds.ComponentSetupFinished:
-                    {
-                        var id = model.MessageData?["componentId"];
-                        if (id == null)
-                            return;
-
-                        TasksHelper.Instance.AddNewTask(id);
-                        TasksHelper.Instance.SetTaskStatus(id, true);
-                        return;
-                    }
-
                 case SettingsMessageIds.ComponentSetupNotFinished:
                     {
                         var id = model.MessageData?["componentId"];
-                        if (id == null)
-                            return;
-
-                        TasksHelper.Instance.AddNewTask(id);
-                        TasksHelper.Instance.SetTaskStatus(id, false);
+                        if (string.IsNullOrEmpty(id)) return;
+                        TasksHelper.Instance.SetTaskStatus(id, model.MessageType == SettingsMessageIds.ComponentSetupFinished);
                         return;
                     }
 

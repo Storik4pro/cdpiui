@@ -31,6 +31,7 @@ namespace CDPIUI.Controls.ComponentSettings
         ConnectTgWsProxy,
         SetupProxy,
         OpenAutoselectionUtil,
+        AppFilter,
     }
 
     [ContentProperty(Name = nameof(Items))]
@@ -79,6 +80,9 @@ namespace CDPIUI.Controls.ComponentSettings
                         break;
                     case HelpfulLinkType.SetupProxy:
                         CommandsHandler.HandleCommand($"cdpiui://Tools/Proxy");
+                        break;
+                    case HelpfulLinkType.AppFilter:
+                        CommandsHandler.HandleCommand("cdpiui://Tools/AppFilter");
                         break;
                     case HelpfulLinkType.OpenAutoselectionUtil:
                         CommandsHandler.HandleCommand($"cdpiui://Tools/AutoConfig/{TargetComponentId}");

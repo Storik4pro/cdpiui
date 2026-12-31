@@ -60,9 +60,13 @@
                 </Grid.RowDefinitions>
                 <ScrollViewer Padding="10 10 10 10">
                     <StackPanel Spacing="5" Width="255">
+                        <HyperlinkButton x:Name="ChooseFromList" l:Uids.Uid="AppFilterChooseFromList"
+                                         Visibility="Collapsed" Click="ChooseFromList_Click"/>
                         <StackPanel x:Name="ClassicAppStackPanel">
-                            <TextBlock l:Uids.Uid="AddClassicApplicationTextBlock" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
-                            <TextBlock l:Uids.Uid="AddClassicApplicationTipTextBlock" TextWrapping="Wrap"/>
+                            <StackPanel x:Name="ClassicAppInstructions">
+                                <TextBlock l:Uids.Uid="AddClassicApplicationTextBlock" Style="{ThemeResource BodyStrongTextBlockStyle}"/>
+                                <TextBlock l:Uids.Uid="AddClassicApplicationTipTextBlock" TextWrapping="Wrap"/>
+                            </StackPanel>
                             <Grid HorizontalAlignment="Stretch">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -70,7 +74,7 @@
                                     <ColumnDefinition Width="auto"/>
                                 </Grid.ColumnDefinitions>
                                 <TextBox x:Name="ClassicAppTextBox" HorizontalAlignment="Stretch" TextChanged="ClassicAppTextBox_TextChanged" MaxWidth="219"/>
-                                <Button x:Name="FileChooseButton" l:Uids.Uid="FileChooseButton" Padding="6" Grid.Column="2" Height="32" Width="32" Click="FileChooseButton_Click">
+                                <Button x:Name="FileChooseButton" l:Uids.Uid="FileChooseButton" Padding="6" Grid.Column="2" Height="32" Width="32" VerticalAlignment="Bottom" Click="FileChooseButton_Click">
                                     <FontIcon Glyph="&#xE8E5;" FontSize="16" />
                                 </Button>
                             </Grid>

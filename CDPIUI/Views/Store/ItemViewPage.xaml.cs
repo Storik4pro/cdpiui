@@ -232,7 +232,7 @@ namespace CDPIUI.Views.Store
                 GetReadyUI();
 
                 string status = StoreHelper.Instance.GetQueueItemFromOperationId(operationId)?.DownloadStage;
-                PreferItemDownloadingStateActions(status ?? "QueueWaiting");
+                PreferItemDownloadingStateActions(status ?? "QueueWaiting", operationId);
                 StatusProgressbar.Value = StoreHelper.Instance.GetQueueItemFromOperationId(operationId)?.DownloadProgress ?? 0;
             }
         }
@@ -298,7 +298,7 @@ namespace CDPIUI.Views.Store
 
         }
 
-        private void PreferItemDownloadingStateActions(string state)
+        private void PreferItemDownloadingStateActions(string state, string operationId)
         {
             state ??= "QueueWaiting";
             string stageHeaderText = string.Empty;
@@ -342,7 +342,7 @@ namespace CDPIUI.Views.Store
                     StatusProgressbar.IsIndeterminate = true;
                     break;
             }
-            CurrentStatusTextBlock.Text = stageHeaderText;
+            CurrentStatusTextBlock.Text = UnitsParser.FormatDownloadStage(stageHeaderText, operationId);
         }
 
         private Action<Tuple<string, T>> ForCurrentOperation<T>(Action<Tuple<string, T>> action)
@@ -374,7 +374,7 @@ namespace CDPIUI.Views.Store
 
                 CurrentStatusSpeedTextBlock.Visibility = Visibility.Collapsed;
 
-                PreferItemDownloadingStateActions(stage);
+                PreferItemDownloadingStateActions(stage, operationId);
             });
             StoreHelper.Instance.ItemDownloadStageChanged += _itemDownloadStageChangedHandler;
 

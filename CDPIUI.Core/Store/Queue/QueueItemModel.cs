@@ -4,7 +4,7 @@
     {
         public string OperationId { get; } = operationId;
         public string ItemId { get; } = itemId;
-        public string Version { get; } = version ?? string.Empty;
+        public string Version { get; internal set; } = version ?? string.Empty;
         public bool CleanDirectoryBeforeInstalling { get; } = cleanDirectoryBeforeInstalling;
         public string? PackFilePath { get; } = packFilePath ?? string.Empty;
         public string Status { get; set; } = "WAIT";

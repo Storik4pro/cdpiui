@@ -66,6 +66,9 @@ namespace CDPIUI.Views
             Commands.CommandsHandler.HandleCommand("cdpiui://Help/");
         }
 
+        private void AppFilterSettingsCard_Click(object sender, RoutedEventArgs e) =>
+            Commands.CommandsHandler.HandleCommand("cdpiui://Tools/AppFilter");
+
         private void ProxySettingsCard_Click(object sender, RoutedEventArgs e)
         {
             _ = ((App)Application.Current).SafeCreateNewWindow<ProxySetupUtilWindow>();

@@ -1,5 +1,6 @@
 ﻿using CDPIUI.Controls.ComponentSettings;
 using CDPIUI.Controls.Default;
+using CDPIUI.AddOns.AppFilter;
 using CDPIUI.Controls.Dialogs;
 using CDPIUI.Controls.Dialogs.ComponentSettings;
 using CDPIUI.Controls.Dialogs.Universal;
@@ -42,7 +43,7 @@ namespace CDPIUI.Views.Main.Components
     public sealed partial class DefaultComponentSettingsPage : TemplatePage
     {
         private string ComponentId = string.Empty;
-        private ObservableCollection<ConfigSelectorItem> _configItems = new();
+        private int settingsVersion;
 
         private readonly ObservableCollection<UIElement> _tiles = new();
 
@@ -51,8 +52,6 @@ namespace CDPIUI.Views.Main.Components
         public DefaultComponentSettingsPage()
         {
             InitializeComponent();
-
-            ConfigChooseCombobox.ItemsSource = _configItems;
 
             Loaded += PresetPage_Loaded;
             Unloaded += PresetPage_Unloaded;
@@ -75,23 +74,34 @@ namespace CDPIUI.Views.Main.Components
 
         }
 
-        private void InitSettingsTiles(ConfigSelectorItem sel)
+        private async void RefreshSettingsTiles(ConfigSelectorItem selected)
         {
-            bool _flag;
+            int request = ++settingsVersion;
+            _tiles.Clear();
+            HelpfulLinksControl.Visibility = Visibility.Collapsed;
+            SetupAsProxyHelpfulLink.IsVisible = ProxyHelper.ProxyLikeComponents.Contains(ComponentId);
+            if (selected == null) return;
+            var component = ComponentItemsLoaderHelper.Instance.GetComponentHelperFromId(ComponentId);
+            if (component == null) return;
 
-            DispatcherQueue.TryEnqueue(() =>
+            try
             {
-                _tiles.Clear();
-                HelpfulLinksControl.Visibility = Visibility.Collapsed;
-                SetupAsProxyHelpfulLink.IsVisible = ProxyHelper.ProxyLikeComponents.Contains(ComponentId);
-            });
+                var tiles = await Task.Run(() => BuildSettingsTiles(selected, component));
+                if (request != settingsVersion) return;
+                foreach (var tile in tiles)
+                    _tiles.Add(CreateSettingTile(tile, HandleSettingTileElementClick));
+                HelpfulLinksControl.Visibility = Visibility.Visible;
+            }
+            catch (Exception ex)
+            {
+                Core.Basic.Logger.Instance.CreateWarningLog(nameof(DefaultComponentSettingsPage), ex.ToString());
+            }
+        }
 
-            if (sel == null)
-                return;
-
-
-            ComponentHelper componentHelper = ComponentItemsLoaderHelper.Instance.GetComponentHelperFromId(ComponentId);
-
+        private List<SettingsTile> BuildSettingsTiles(ConfigSelectorItem sel, ComponentHelper componentHelper)
+        {
+            List<SettingsTile> tiles = [];
+            bool _flag;
             List<VariableItem> variables = componentHelper.GetConfigHelper().GetVariables(sel.FileName, sel.PackId);
             List<CommaVariableItem> commaVariables = componentHelper.GetConfigHelper()
                 .GetCommaVariables(sel.FileName, sel.PackId);
@@ -129,10 +139,7 @@ namespace CDPIUI.Views.Main.Components
 
                     _flag = true;
                 }
-                DispatcherQueue.TryEnqueue(() =>
-                {
-                    _tiles.Add(CreateSettingTile(variablesItem, HandleSettingTileElementClick));
-                });
+                tiles.Add(variablesItem);
             }
 
             List<SiteListItem> list = componentHelper.GetConfigHelper().GetSiteListItems(sel.FileName, sel.PackId, ignoreNull: true);
@@ -180,7 +187,7 @@ namespace CDPIUI.Views.Main.Components
                     _flag = true;
                 }
 
-                DispatcherQueue.TryEnqueue(() => { _tiles.Add(CreateSettingTile(sitelistTile, HandleSettingTileElementClick)); });
+                tiles.Add(sitelistTile);
             }
             List<SiteListItem> excludeList = componentHelper.GetConfigHelper().GetExcludedSiteListItems(sel.FileName, sel.PackId, ignoreNull: true);
             if (excludeList.Count > 0)
@@ -227,7 +234,7 @@ namespace CDPIUI.Views.Main.Components
                     _flag = true;
                 }
 
-                DispatcherQueue.TryEnqueue(() => { _tiles.Add(CreateSettingTile(sitelistTile, HandleSettingTileElementClick)); });
+                tiles.Add(sitelistTile);
             }
 
             if (commaVariables.Count > 0)
@@ -260,10 +267,7 @@ namespace CDPIUI.Views.Main.Components
                     _flag = true;
                 }
 
-                DispatcherQueue.TryEnqueue(() =>
-                {
-                    _tiles.Add(CreateSettingTile(commaVariablesWidget, HandleSettingTileElementClick));
-                });
+                tiles.Add(commaVariablesWidget);
             }
 
             SettingsTile helpTile = new()
@@ -303,13 +307,11 @@ namespace CDPIUI.Views.Main.Components
 
             // TODO: add dynamic help
 
-            DispatcherQueue.TryEnqueue(() => { 
-                _tiles.Add(CreateSettingTile(helpTile, HandleSettingTileElementClick));
-                HelpfulLinksControl.Visibility = Visibility.Visible;
-            });
+            tiles.Add(helpTile);
+            return tiles;
         }
 
-        private void HandleSettingTileElementClick(ActionIds actionId, List<string> arguments, SettingTileContentDefinition contentDefinition)
+        private async void HandleSettingTileElementClick(ActionIds actionId, List<string> arguments, SettingTileContentDefinition contentDefinition)
         {
             switch (actionId)
             {
@@ -352,8 +354,8 @@ namespace CDPIUI.Views.Main.Components
 
                     ShowAnim = false;
                     var item = ConfigChooseCombobox.SelectedItem as ConfigSelectorItem;
-                    Task.Run(() => InitSettingsTiles(item));
-                    if (ComponentTasksManager.Instance.IsTaskRunned(ComponentId).Result) _ = ComponentTasksManager.Instance.RestartTask(ComponentId);
+                    RefreshSettingsTiles(item);
+                    if (await ComponentTasksManager.Instance.IsTaskRunned(ComponentId)) _ = ComponentTasksManager.Instance.RestartTask(ComponentId);
                     break;
                 case ActionIds.FullButtonElementClicked:
                     ButtonClick(contentDefinition);
@@ -400,7 +402,7 @@ namespace CDPIUI.Views.Main.Components
 
             ShowAnim = false;
             var selectedConfig = ConfigChooseCombobox.SelectedItem as ConfigSelectorItem;
-            _ = Task.Run(() => InitSettingsTiles(selectedConfig));
+            RefreshSettingsTiles(selectedConfig);
             if (await ComponentTasksManager.Instance.IsTaskRunned(ComponentId))
                 _ = ComponentTasksManager.Instance.RestartTask(ComponentId);
         }
@@ -428,7 +430,7 @@ namespace CDPIUI.Views.Main.Components
 
                 ShowAnim = false;
                 var item = ConfigChooseCombobox.SelectedItem as ConfigSelectorItem;
-                _ = Task.Run(() => InitSettingsTiles(item));
+                RefreshSettingsTiles(item);
             }
         }
 
@@ -469,7 +471,7 @@ namespace CDPIUI.Views.Main.Components
                 {
                     ShowAnim = false;
                     var item = ConfigChooseCombobox.SelectedItem as ConfigSelectorItem;
-                    _ = Task.Run(() => InitSettingsTiles(item));
+                    RefreshSettingsTiles(item);
                 }
 
                 
@@ -519,86 +521,34 @@ namespace CDPIUI.Views.Main.Components
         }
 
         private ComponentPresetListSubscription presetListSubscription;
-        private bool updatingConfigList;
 
         private void PresetPage_Loaded(object sender, RoutedEventArgs e)
         {
             presetListSubscription?.Dispose();
-            presetListSubscription = new(ComponentId, DispatcherQueue, ApplyPresetItems);
+            presetListSubscription = new(ComponentId, ConfigChooseCombobox, ToggleVisibility, ShowSelectedPreset);
         }
 
         private void PresetPage_Unloaded(object sender, RoutedEventArgs e)
         {
             presetListSubscription?.Dispose();
             presetListSubscription = null;
+            ++settingsVersion;
         }
 
-        private void ApplyPresetItems(IReadOnlyList<ConfigSelectorItem> items)
+        private void ShowSelectedPreset(ConfigSelectorItem selected)
         {
-            updatingConfigList = true;
-            try
-            {
-                _configItems.Clear();
-                foreach (var item in items) _configItems.Add(item);
-                ToggleVisibility(_configItems.Count > 0);
-            }
-            finally { updatingConfigList = false; }
-            ApplySavedSelection();
+            ShowAnim = true;
+            AppFilterHelpfulLink.IsVisible = ComponentId == Zapret2AppFilter.ComponentId &&
+                Zapret2AppFilter.IsSupported(DatabaseHelper.Instance.GetItemById(ComponentId));
+            AppFilterWithoutPreset.Visibility = AppFilterHelpfulLink.IsVisible && selected == null
+                ? Visibility.Visible : Visibility.Collapsed;
+            RefreshSettingsTiles(selected);
         }
 
         protected override void OnNavigatedFrom(NavigationEventArgs e)
         {
             base.OnNavigatedFrom(e);
             PresetPage_Unloaded(this, null);
-        }
-
-        private async void ConfigChooseCombobox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (updatingConfigList || !IsLoaded) return;
-            if (ConfigChooseCombobox.SelectedItem is ConfigSelectorItem sel)
-            {
-                string oldCfg = SettingsManager.Instance.GetValue<string>(["CONFIGS", ComponentId], "configFile");
-                string oldId = SettingsManager.Instance.GetValue<string>(["CONFIGS", ComponentId], "configId");
-                SettingsManager.Instance.SetValue<string>(["CONFIGS", ComponentId], "configFile", sel.FileName);
-                SettingsManager.Instance.SetValue<string>(["CONFIGS", ComponentId], "configId", sel.PackId);
-
-                ComponentHelper componentHelper =
-                    ComponentItemsLoaderHelper.Instance.GetComponentHelperFromId(ComponentId);
-                if (componentHelper != null)
-                {
-                    try
-                    {
-                        await Task.Run(() => componentHelper.PrepareSelectedConfig(sel.FileName, sel.PackId));
-                    }
-                    catch (Exception ex)
-                    {
-                        CDPIUI.Core.Basic.Logger.Instance.CreateWarningLog(
-                            nameof(DefaultComponentSettingsPage),
-                            $"Cannot prepare selected config '{sel.PackId}/{sel.FileName}': {ex}");
-                    }
-                }
-
-                if ((oldCfg != sel.FileName || oldId != sel.PackId) && await ComponentTasksManager.Instance.IsTaskRunned(ComponentId)) await ComponentTasksManager.Instance.RestartTask(ComponentId);
-
-                _ = Task.Run(() => InitSettingsTiles(sel));
-            }
-            ShowAnim = true;
-
-        }
-
-        private void ApplySavedSelection()
-        {
-            var savedFile = SettingsManager.Instance.GetValue<string>(["CONFIGS", ComponentId], "configFile");
-            var savedPackId = SettingsManager.Instance.GetValue<string>(["CONFIGS", ComponentId], "configId");
-
-            if (string.IsNullOrEmpty(savedFile) || string.IsNullOrEmpty(savedPackId))
-                return;
-
-            var match = _configItems
-                .FirstOrDefault(ci => ci.FileName == savedFile
-                                   && ci.PackId == savedPackId);
-            if (match != null)
-                ConfigChooseCombobox.SelectedItem = match;
         }
 
         private void StaggeredRepeater_ElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)

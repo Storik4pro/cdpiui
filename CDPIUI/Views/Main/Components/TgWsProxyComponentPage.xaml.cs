@@ -61,7 +61,7 @@ namespace CDPIUI.Views.Main.Components
 
 
         private readonly ObservableCollection<ViewTelegramDataCenterModel> TelegramDataCenterModels = [];
-        private readonly ObservableCollection<ConfigSelectorItem> _configItems = [];
+        private int settingsVersion;
 
         public ICommand TgWsProxyEditCommand { get; }
         public ICommand TgWsProxyRemoveCommand { get; }
@@ -82,7 +82,7 @@ namespace CDPIUI.Views.Main.Components
             InitializeComponent();
             this.DataContext = this;
 
-            ConfigChooseCombobox.ItemsSource = _configItems;
+            SaveButton.IsEnabled = false;
             Loaded += PresetPage_Loaded;
             Unloaded += PresetPage_Unloaded;
 
@@ -139,66 +139,44 @@ namespace CDPIUI.Views.Main.Components
         }
 
         private ComponentPresetListSubscription presetListSubscription;
-        private bool updatingConfigList;
 
         private void PresetPage_Loaded(object sender, RoutedEventArgs e)
         {
             presetListSubscription?.Dispose();
-            presetListSubscription = new(ComponentId, DispatcherQueue, ApplyPresetItems);
+            presetListSubscription = new(ComponentId, ConfigChooseCombobox, ToggleVisibility, InitSettings);
         }
 
         private void PresetPage_Unloaded(object sender, RoutedEventArgs e)
         {
             presetListSubscription?.Dispose();
             presetListSubscription = null;
+            ++settingsVersion;
         }
 
-        private void ApplyPresetItems(IReadOnlyList<ConfigSelectorItem> items)
+        private async void InitSettings(ConfigSelectorItem configItem)
         {
-            updatingConfigList = true;
+            int request = ++settingsVersion;
+            TelegramDataCenterModels.Clear();
+            TilesStackPanel.Visibility = Visibility.Collapsed;
+            SaveButton.IsEnabled = false;
+            if (configItem == null) return;
+            var component = ComponentItemsLoaderHelper.Instance.GetComponentHelperFromId(ComponentId);
+            if (component == null) return;
+
             try
             {
-                _configItems.Clear();
-                foreach (var item in items) _configItems.Add(item);
-                ToggleVisibility(_configItems.Count > 0);
-            }
-            finally { updatingConfigList = false; }
-            ApplySavedSelection();
-        }
-
-
-        private void ApplySavedSelection()
-        {
-            var savedFile = SettingsManager.Instance.GetValue<string>(["CONFIGS", ComponentId], "configFile");
-            var savedPackId = SettingsManager.Instance.GetValue<string>(["CONFIGS", ComponentId], "configId");
-
-            if (string.IsNullOrEmpty(savedFile) || string.IsNullOrEmpty(savedPackId))
-                return;
-
-            var match = _configItems
-                .FirstOrDefault(ci => ci.FileName == savedFile
-                                   && ci.PackId == savedPackId);
-            if (match != null)
-                ConfigChooseCombobox.SelectedItem = match;
-        }
-
-        private void InitSettings(ConfigSelectorItem configItem)
-        {
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                TelegramDataCenterModels.Clear();
-            });
-            if (configItem == null) return;
-            ComponentHelper componentHelper = ComponentItemsLoaderHelper.Instance.GetComponentHelperFromId(ComponentId);
-
-            string startupString = componentHelper.GetConfigHelper().GetStartupParameters(configItem.FileName, configItem.PackId);
-
-            ObservableCollection<GraphicDesignerSettingItemModel> lst = [];
-            GraphicDesignerHelper.LoadTgWsProxyDesignerConfig(lst, []);
-            GraphicDesignerHelper.ConvertStringToGraphicDesignerSettings(lst, [], startupString, exclusive: false, model: GraphicDesignerHelper.TgWsProxyDesignerConfig);
-
-            DispatcherQueue.TryEnqueue(() =>
-            {
+                var lst = await Task.Run(() =>
+                {
+                    string startup = component.GetConfigHelper().GetStartupParameters(configItem.FileName, configItem.PackId);
+                    ObservableCollection<GraphicDesignerSettingItemModel> settings = [];
+                    GraphicDesignerHelper.LoadTgWsProxyDesignerConfig(settings, []);
+                    GraphicDesignerHelper.ConvertStringToGraphicDesignerSettings(settings, [], startup,
+                        exclusive: false, model: GraphicDesignerHelper.TgWsProxyDesignerConfig);
+                    return settings;
+                });
+                if (request != settingsVersion) return;
+                PortValue.Text = IPValue.Text = KeyValue.Text = string.Empty;
+                BufferSizeTextBox.Text = WebSocketSizeTextBox.Text = LogSizeTextBox.Text = string.Empty;
                 AdvancedLoggingToogleSwitch.IsOn = false;
                 foreach (var item in lst)
                 {
@@ -240,8 +218,13 @@ namespace CDPIUI.Views.Main.Components
                             break;
                     }
                 }
-            });
-
+                TilesStackPanel.Visibility = Visibility.Visible;
+                SaveButton.IsEnabled = true;
+            }
+            catch (Exception ex)
+            {
+                Core.Basic.Logger.Instance.CreateWarningLog(nameof(TgWsProxyComponentPage), ex.ToString());
+            }
         }
 
         private void ShowInfoBar(string title, InfoBarSeverity severity)
@@ -394,31 +377,6 @@ namespace CDPIUI.Views.Main.Components
             LogSizeTextBox.Text = "5";
         }
 
-        private async void ConfigChooseCombobox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (updatingConfigList || !IsLoaded) return;
-            if (ConfigChooseCombobox.SelectedItem is ConfigSelectorItem sel)
-            {
-                string oldCfg = SettingsManager.Instance.GetValue<string>(["CONFIGS", ComponentId], "configFile");
-                string oldId = SettingsManager.Instance.GetValue<string>(["CONFIGS", ComponentId], "configId");
-                SettingsManager.Instance.SetValue<string>(["CONFIGS", ComponentId], "configFile", sel.FileName);
-                SettingsManager.Instance.SetValue<string>(["CONFIGS", ComponentId], "configId", sel.PackId);
-
-                if ((oldCfg != sel.FileName || oldId != sel.PackId) && await ComponentTasksManager.Instance.IsTaskRunned(ComponentId)) await ComponentTasksManager.Instance.RestartTask(ComponentId);
-
-                _ = Task.Run(() => InitSettings(sel));
-            }
-
-            if (ConfigChooseCombobox.SelectedItem is null)
-            {
-                TilesStackPanel.Visibility = Visibility.Collapsed;
-            }
-            else
-            {
-                TilesStackPanel.Visibility = Visibility.Visible;
-            }
-        }
-
         private void HandleCreatePlCommand(AvailableConfigCreationActios action)
         {
             if (action == AvailableConfigCreationActios.CreateFromTemplate) CreatePlConfig();
@@ -435,8 +393,7 @@ namespace CDPIUI.Views.Main.Components
             if (!string.IsNullOrEmpty(errorCode))
                 ShowErrorDialog(string.Format(localizer.GetLocalizedString("SaveConfigException"), errorCode), localizer.GetLocalizedString("SomethingWentWrong"));
 
-            SettingsManager.Instance.SetValue<string>(["CONFIGS", ComponentId], "configFile", fileName);
-            SettingsManager.Instance.SetValue<string>(["CONFIGS", ComponentId], "configId", SharedConstants.LocalUserItemsId);
+            SettingsManager.Instance.SetSelectedPreset(ComponentId, fileName, SharedConstants.LocalUserItemsId);
 
             ComponentHelper componentHelper =
                 ComponentItemsLoaderHelper.Instance.GetComponentHelperFromId(ComponentId);
@@ -529,7 +486,7 @@ namespace CDPIUI.Views.Main.Components
 
         private async void SaveButton_Click(object sender, RoutedEventArgs e)
         {
-            var sel = ConfigChooseCombobox.SelectedItem as ConfigSelectorItem;
+            if (ConfigChooseCombobox.SelectedItem is not ConfigSelectorItem sel) return;
             ComponentHelper componentHelper = ComponentItemsLoaderHelper.Instance.GetComponentHelperFromId(ComponentId);
 
             var item = componentHelper.GetConfigHelper().GetConfigItem(sel.FileName, sel.PackId);

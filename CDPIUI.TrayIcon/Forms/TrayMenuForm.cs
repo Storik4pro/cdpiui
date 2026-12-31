@@ -85,7 +85,7 @@ namespace CDPIUI.TrayIcon.Forms
 
         private void DisconnectComponentPanelChildrensHandlers()
         {
-            foreach (Control control in ComponentPanel.Controls)
+            foreach (Control control in ComponentPanel.Controls.Cast<Control>().ToArray())
             {
                 if (control is ComponentUserControl componentUserControl)
                 {
@@ -132,20 +132,39 @@ namespace CDPIUI.TrayIcon.Forms
 
         
 
-        private void HandleTasksListUpdate()
+        private void RunOnMenuThread(Action action)
         {
-            this.Invoke(() =>
+            if (IsDisposed || Disposing || !IsHandleCreated) return;
+            if (!InvokeRequired)
             {
-                DisconnectComponentPanelChildrensHandlers();
-                ComponentPanel.Controls.Clear();
-            });
+                action();
+                return;
+            }
 
+            try
+            {
+                BeginInvoke(new Action(() =>
+                {
+                    if (!IsDisposed && !Disposing) action();
+                }));
+            }
+            catch (InvalidOperationException) when (IsDisposed || Disposing || !IsHandleCreated) { }
+        }
+
+        private void HandleTasksListUpdate() => RunOnMenuThread(RebuildComponentPanel);
+
+        private void RebuildComponentPanel()
+        {
+            var tasks = TasksHelper.Instance.Tasks;
             int targetWidth = ComponentPanel.Width;
             int offset = 0;
 
-            if (TasksHelper.Instance.Tasks.Count == 0)
+            ComponentPanel.SuspendLayout();
+            try
             {
-                this.Invoke(() =>
+                DisconnectComponentPanelChildrensHandlers();
+                ComponentPanel.Controls.Clear();
+                if (tasks.Count == 0)
                 {
                     var storeButton = new ModernButtonUserControl()
                     {
@@ -157,87 +176,44 @@ namespace CDPIUI.TrayIcon.Forms
                     };
                     storeButton.Clicked += HandleButtonClick;
                     ComponentPanel.Controls.Add(storeButton);
-                    storeButton.Invalidate();
-                });
+                }
 
-            }
-            else
-            {
-                foreach (var task in TasksHelper.Instance.Tasks)
+                foreach (var task in tasks)
                 {
-                    this.Invoke(() =>
+                    var control = new ComponentUserControl()
                     {
-                        var control = new ComponentUserControl()
-                        {
-                            Name = task.Id,
-                            DisplayText = LocaleHelper.GetLocalizedComponentName(task.Id),
-                            ComponentId = task.Id,
-                            IsRunned = task.ProcessManager.IsProcessRunning,
-                            IsSetupComplete = task.IsSetupComplete ?? true,
-                            Width = targetWidth,
-                            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-                            Margin = new(0, 2, 0, 2),
-                            Top = offset
-                        };
-
-
-
-                        control.EventHappens += HandleEventHappens;
-
-                        ComponentPanel.Controls.Add(control);
-                        control.Invalidate();
-                        offset += control.Height + control.Margin.Top + control.Margin.Bottom;
-                    });
+                        Name = task.Id,
+                        DisplayText = LocaleHelper.GetLocalizedComponentName(task.Id),
+                        ComponentId = task.Id,
+                        IsRunned = task.ProcessManager.IsProcessRunning,
+                        IsSetupComplete = task.IsSetupComplete ?? true,
+                        Width = targetWidth,
+                        Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                        Margin = new(0, 2, 0, 2),
+                        Top = offset
+                    };
+                    control.EventHappens += HandleEventHappens;
+                    ComponentPanel.Controls.Add(control);
+                    offset += control.Height + control.Margin.Vertical;
                 }
             }
-            this.Invoke(() =>
-            {
-                CheckWindowHeight();
-                ComponentPanel.Invalidate();
-            });
+            finally { ComponentPanel.ResumeLayout(); }
+
+            CheckWindowHeight();
+            ComponentPanel.Invalidate();
         }
 
-        private async void HandleTaskStateUpdate(Tuple<string, bool> taskStateUpdate)
+        private void HandleTaskStateUpdate(Tuple<string, bool> update) => RunOnMenuThread(() =>
         {
-            this.Invoke(() =>
-            {
-                Control[] controls = ComponentPanel.Controls.Find(taskStateUpdate.Item1, false);
-                if (controls.Length > 0)
-                {
-                    if (controls[0] is ComponentUserControl componentUserControl)
-                    {
-                        componentUserControl.IsRunned = taskStateUpdate.Item2;
-                    }
-                }
-                else
-                {
-                    HandleTasksListUpdate();
-                }
-            });
+            if (ComponentPanel.Controls[update.Item1] is ComponentUserControl control)
+                control.IsRunned = update.Item2;
+        });
 
-            await Task.CompletedTask;
-        }
-
-        private async void HandleTaskSetupStateUpdate(Tuple<string, bool> taskStateUpdate)
+        private void HandleTaskSetupStateUpdate(Tuple<string, bool> update) => RunOnMenuThread(() =>
         {
-            this.Invoke(() =>
-            {
-                Control[] controls = ComponentPanel.Controls.Find(taskStateUpdate.Item1, false);
-                if (controls.Length > 0)
-                {
-                    if (controls[0] is ComponentUserControl componentUserControl)
-                    {
-                        componentUserControl.IsSetupComplete = taskStateUpdate.Item2;
-                    }
-                }
-                else
-                {
-                    HandleTasksListUpdate();
-                }
-            });
-
-            await Task.CompletedTask;
-        }
+            if (ComponentPanel.Controls[update.Item1] is ComponentUserControl control)
+                control.IsSetupComplete = update.Item2;
+        });
 
         private async void HandleButtonClick(object? sender, EventArgs eventArgs)
         {

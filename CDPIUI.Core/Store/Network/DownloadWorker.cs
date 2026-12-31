@@ -99,7 +99,9 @@ namespace CDPIUI.Core.Store.Network
                 if (extractArchive)
                 {
                     StageChanged?.Invoke(Tuple.Create(OperationId, "Extracting"));
-                    await ZipService.ExtractZip(tempDestination, extractRootFolder, destinationPath, extractSkipFiletypes, isCatalogCheckRequired: filetype == FileExtentionTypes.signedZip.ToString());
+                    await Task.Run(() => ZipService.ExtractZip(tempDestination, extractRootFolder, destinationPath,
+                        extractSkipFiletypes, isCatalogCheckRequired: filetype == FileExtentionTypes.signedZip.ToString()),
+                        cancellationToken);
                 }
                 else
                 {

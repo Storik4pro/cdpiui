@@ -11,6 +11,7 @@
     xmlns:l="using:WinUI3Localizer"
     xmlns:lcontrols="using:CDPIUI"
     xmlns:componentControls="using:CDPIUI.Controls.ComponentSettings"
+    xmlns:commands="using:CDPIUI.Commands"
     xmlns:tpl="using:CDPIUI.Controls.Default"
     xmlns:conv="using:CDPIUI.Converters">
 
@@ -71,6 +72,10 @@
             VerticalScrollBarVisibility="Auto"
             VerticalScrollMode="Auto">
             <Grid Margin="0 10 0 10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
                 <StackPanel x:Name="MainPanel" Spacing="{StaticResource SettingsCardSpacing}" Margin="0 0 0 10" Visibility="Collapsed">
                     <controls:SettingsCard l:Uids.Uid="ConfigSettingsCard"
                                            CornerRadius="10"
@@ -81,8 +86,7 @@
                         <componentControls:ConfigSelector
                             x:Name="ConfigChooseCombobox"
                             MinWidth="400"
-                            Height="47"
-                            SelectionChanged="ConfigChooseCombobox_SelectionChanged" />
+                            Height="47" />
                     </controls:SettingsCard>
 
                     <ItemsRepeater x:Name="StaggeredRepeater" ElementPrepared="StaggeredRepeater_ElementPrepared">
@@ -113,6 +117,11 @@
                                 x:Name="SetupAsProxyHelpfulLink"
                                 l:Uids.Uid="HelpfulLinkSetupProxy"
                                 HelpfulLinkType="SetupProxy"/>
+                            <componentControls:HelpfulLink
+                                x:Name="AppFilterHelpfulLink"
+                                l:Uids.Uid="AppFilterAction"
+                                IsVisible="False"
+                                HelpfulLinkType="AppFilter"/>
                         </componentControls:ComponentHelpfulLinksUserControl.Items>
                     </componentControls:ComponentHelpfulLinksUserControl>
                 </StackPanel>
@@ -127,6 +136,11 @@
                 <Grid x:Name="EmptyPageGrid" Visibility="Collapsed">
                     <componentControls:ConfigNeededUserControl x:Name="EmptyPlaceholder"/>
                 </Grid>
+                <HyperlinkButton x:Name="AppFilterWithoutPreset" Grid.Row="1" Visibility="Collapsed"
+                                 Command="{x:Bind commands:CommandsHandler.Instance.Command}"
+                                 CommandParameter="cdpiui://Tools/AppFilter">
+                    <TextBlock l:Uids.Uid="AppFilterAction"/>
+                </HyperlinkButton>
             </Grid>
         </ScrollViewer>
     </Grid>

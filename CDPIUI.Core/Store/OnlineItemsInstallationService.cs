@@ -100,9 +100,6 @@ namespace CDPIUI.Core.Store
 
             string itemFolder = Path.Combine(Directories.StoreItemsDirectory, id);
 
-            string downloadUrl = "";
-            string tag = "";
-
             var linksResult = await GetDownloadLinksForItem(item, version);
 
             if (!linksResult.Success || linksResult.ErrorHappens)
@@ -115,11 +112,17 @@ namespace CDPIUI.Core.Store
 
             qi.Status = "WORK";
 
-            if (DownloadWorker == null || linksResult.Result == null)
+            if (DownloadWorker == null || linksResult.Result is not { Count: > 0 } links ||
+                links.Any(link => string.IsNullOrWhiteSpace(link.link)))
                 return OperationResultModel<ILinkModel>
-                    .FailureResult(ErrorModel.OnlyErrorCode(PrettyErrorCode.NULL_REFERENCE));
+                    .FailureResult(ErrorModel.OnlyErrorCode(PrettyErrorCode.ERROR_HTTP_INVALID_SERVER_RESPONSE));
 
-            foreach (var downloadLink in linksResult.Result)
+            // Keep the release and its URL together, even when the package includes unversioned files.
+            var release = links.FirstOrDefault(link => !string.IsNullOrWhiteSpace(link.version)) ?? links[0];
+            if (!string.IsNullOrWhiteSpace(release.version))
+                qi.Version = release.version;
+
+            foreach (var downloadLink in links)
             {
                 DownloadLinkModel downloadLinkModel;
                 if (downloadLink is APILinkModel apiLink)
@@ -171,8 +174,8 @@ namespace CDPIUI.Core.Store
 
             return OperationResultModel<ILinkModel>.SuccessResult(new APILinkModel()
             {
-                link = downloadUrl,
-                version = tag
+                link = release.link,
+                version = qi.Version
             });
         }
 

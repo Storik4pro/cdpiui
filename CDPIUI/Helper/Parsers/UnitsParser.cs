@@ -1,4 +1,5 @@
-﻿using System;
+﻿using CDPIUI.Core.Store;
+using System;
 using System.Collections.Generic;
 using WinUI3Localizer;
 
@@ -6,6 +7,12 @@ namespace CDPIUI.Helper.Parsers
 {
     internal static class UnitsParser
     {
+        public static string FormatDownloadStage(string text, string operationId)
+        {
+            var version = StoreHelper.Instance.GetQueueItemFromOperationId(operationId)?.Version;
+            return string.IsNullOrWhiteSpace(version) ? text : $"{text} · {version}";
+        }
+
         public static string FormatSize(long sizeInBytes)
         {
             List<string> suffixes = [];

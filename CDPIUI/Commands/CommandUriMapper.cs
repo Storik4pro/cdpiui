@@ -123,6 +123,12 @@ namespace CDPIUI.Commands
                 "StoreWindow",
                 "Settings.Memory.MemoryViewConditionalLaunchDetailsPage"),
 
+            CreateWindowRoute(
+                "Store",
+                ["Settings", "Memory", "Rollback"],
+                "StoreWindow",
+                "Settings.Memory.MemoryViewPreviousVersionsPage"),
+
             new(
                 "Tools", 
                 ["Console", "{componentId}"],
@@ -205,6 +211,7 @@ namespace CDPIUI.Commands
                     })),
             CreateWindowRoute("Tools", ["Help"], "OfflineHelpWindow"),
             CreateWindowRoute("Tools", ["Proxy"], "ProxySetupUtilWindow"),
+            CreateWindowRoute("Tools", ["AppFilter"], "AppFilterWindow"),
             CreateWindowRoute("Tools", ["Troubleshooting"], "TroubleshootingWindow"),
             new(
                 "Tools",
