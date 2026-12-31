@@ -70,13 +70,14 @@ public sealed partial class MainPage : TemplatePage
 
     private async void ProxiFyreCard_Click(object sender, RoutedEventArgs e)
     {
-        if (!DatabaseHelper.Instance.IsItemInstalled("ASPEWK002"))
-        {
-            var window = await ((App)Application.Current).UnsafeCreateNewWindow<StoreSmallDownloadDialog>(id: "ASPEWK002");
-        }
-        else
-        {
+        if (await EnsureProxiFyreInstalledAsync())
             Navigate<ProxiFyreSetupPage>();
-        }
+    }
+
+    internal static async System.Threading.Tasks.Task<bool> EnsureProxiFyreInstalledAsync()
+    {
+        if (DatabaseHelper.Instance.IsItemInstalled("ASPEWK002")) return true;
+        await ((App)Application.Current).UnsafeCreateNewWindow<StoreSmallDownloadDialog>(id: "ASPEWK002");
+        return false;
     }
 }
