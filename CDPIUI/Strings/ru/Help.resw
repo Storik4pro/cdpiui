@@ -263,4 +263,7 @@
   <data name="5ConfigImportTroubleshooting" xml:space="preserve">
     <value>Ошибки и ограничения</value>
   </data>
+  <data name="AppFilter" xml:space="preserve">
+    <value>Фильтр по приложениям</value>
+  </data>
 </root>

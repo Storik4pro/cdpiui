@@ -263,4 +263,7 @@ Unfortunately we can't find page your looking for. Please, make sure program has
   <data name="5ConfigImportTroubleshooting" xml:space="preserve">
     <value>Errors and limitations</value>
   </data>
+  <data name="AppFilter" xml:space="preserve">
+    <value>App filter</value>
+  </data>
 </root>

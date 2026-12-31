@@ -6172,4 +6172,142 @@ https://discord.com/app</value>
   <data name="ConnectToProxyTextBlock.Text" xml:space="preserve">
     <value>Подключить Telegram к прокси</value>
   </data>
+  <data name="AppFilterAction.Text" xml:space="preserve">
+    <value>Включить для выбранных приложений</value>
+  </data>
+  <data name="AppFilterSettingsCard.Description" xml:space="preserve">
+    <value>Ограничьте работу Zapret 2 списком приложений или настройте для них прокси.</value>
+  </data>
+  <data name="AppFilterEnableCard.Header" xml:space="preserve">
+    <value>Настроить для выбранных приложений</value>
+  </data>
+  <data name="AppFilterEnableCard.Description" xml:space="preserve">
+    <value>Выберите приложения и режим фильтрации для всех пресетов Zapret 2.</value>
+  </data>
+  <data name="AppFilterSystemCard.Description" xml:space="preserve">
+    <value>Снять ограничение по приложениям. Сохранённый список останется в CDPIUI.</value>
+  </data>
+  <data name="AppFilterRequiresVersion" xml:space="preserve">
+    <value>Для фильтра по приложениям нужен Zapret 2 версии {0} или новее.</value>
+  </data>
+  <data name="AppFilterApplicationsStep.Header" xml:space="preserve">
+    <value>Выберите приложения</value>
+  </data>
+  <data name="AppFilterApplicationsStep.Description" xml:space="preserve">
+    <value>Фильтр действует на все процессы с указанным именем независимо от папки.</value>
+  </data>
+  <data name="AppFilterKeep.Text" xml:space="preserve">
+    <value>Вместе с фильтрами пресета</value>
+  </data>
+  <data name="AppFilterKeepTip.Text" xml:space="preserve">
+    <value>Zapret 2 обработает только те подключения выбранных приложений, которые подходят под правила пресета.</value>
+  </data>
+  <data name="AppFilterReplace.Text" xml:space="preserve">
+    <value>Вместо списков сайтов и IP-адресов</value>
+  </data>
+  <data name="AppFilterReplaceTip.Text" xml:space="preserve">
+    <value>Zapret 2 проигнорирует списки и их исключения. Ограничения портов и протоколов сохранятся.</value>
+  </data>
+  <data name="AppFilterChooseFromList.Content" xml:space="preserve">
+    <value>Выберите из списка</value>
+  </data>
+  <data name="AppFilterSaved" xml:space="preserve">
+    <value>При следующем запуске Zapret 2 будет работать только для выбранных приложений.</value>
+  </data>
+  <data name="AppFilterDisabled" xml:space="preserve">
+    <value>При следующем запуске Zapret 2 будут действовать только фильтры пресета.</value>
+  </data>
+  <data name="AppFeatureZapret2AppFilter" xml:space="preserve">
+    <value>Фильтр по приложениям в Zapret 2</value>
+  </data>
+  <data name="AppFeatureZapret2AppFilterDescription" xml:space="preserve">
+    <value>Начиная с версии 1.0.9, Zapret 2 можно включить только для выбранных приложений. Фильтр работает вместе с правилами пресета или заменяет списки сайтов и IP-адресов.</value>
+  </data>
+  <data name="AppFilterComponentDescription" xml:space="preserve">
+    <value>Выберите компонент и область действия его фильтров.</value>
+  </data>
+  <data name="AppFilterNext" xml:space="preserve">
+    <value>Далее</value>
+  </data>
+  <data name="AppFilterCurrentTitle" xml:space="preserve">
+    <value>Текущая конфигурация</value>
+  </data>
+  <data name="AppFilterCurrentKeep" xml:space="preserve">
+    <value>Выбрано приложений: {0}. Вместе с фильтрами пресета.</value>
+  </data>
+  <data name="AppFilterCurrentReplace" xml:space="preserve">
+    <value>Выбрано приложений: {0}. Вместо списков сайтов и IP-адресов.</value>
+  </data>
+  <data name="AppFilterCurrentSystem" xml:space="preserve">
+    <value>Ограничение по приложениям отключено. Сохранённый список остаётся в настройках.</value>
+  </data>
+  <data name="AppFilterSearchBox.PlaceholderText" xml:space="preserve">
+    <value>Поиск по названию, процессу или пути</value>
+  </data>
+  <data name="AppFilterAllAppsButton.Content" xml:space="preserve">
+    <value>Все приложения</value>
+  </data>
+  <data name="AppFilterManualButton.Content" xml:space="preserve">
+    <value>Добавить вручную</value>
+  </data>
+  <data name="AppFilterFileButton.Content" xml:space="preserve">
+    <value>Выбрать EXE…</value>
+  </data>
+  <data name="AppFilterRulesStep.Header" xml:space="preserve">
+    <value>Выберите режим фильтрации</value>
+  </data>
+  <data name="AppFilterRulesStep.Description" xml:space="preserve">
+    <value>Настройка действует для всех пресетов Zapret 2.</value>
+  </data>
+  <data name="AppFilterRulesNotice.Title" xml:space="preserve">
+    <value>Применение изменений</value>
+  </data>
+  <data name="AppFilterRulesNotice.Message" xml:space="preserve">
+    <value>Неизвестные процессы пропускаются без обработки. Изменения вступят в силу при следующем запуске или перезапуске Zapret 2.</value>
+  </data>
+  <data name="AppFilterSelectedCount" xml:space="preserve">
+    <value>Выбрано: {0}</value>
+  </data>
+  <data name="AppFilterLoadingApps" xml:space="preserve">
+    <value>Загрузка установленных приложений…</value>
+  </data>
+  <data name="AppFilterLoadFailed" xml:space="preserve">
+    <value>Не удалось загрузить список. Повторите попытку или добавьте процесс вручную.</value>
+  </data>
+  <data name="AppFilterNoMatches" xml:space="preserve">
+    <value>Подходящих приложений не найдено.</value>
+  </data>
+  <data name="AppFilterNothingSelected" xml:space="preserve">
+    <value>Выберите хотя бы одно приложение.</value>
+  </data>
+  <data name="AppFilterProcessName" xml:space="preserve">
+    <value>Имя процесса или путь к исполняемому файлу</value>
+  </data>
+  <data name="AppFilterManualTitle" xml:space="preserve">
+    <value>Добавить приложение</value>
+  </data>
+  <data name="AppFilterAdd" xml:space="preserve">
+    <value>Добавить</value>
+  </data>
+  <data name="AppFilterCancel" xml:space="preserve">
+    <value>Отмена</value>
+  </data>
+  <data name="AppFilterManualHint" xml:space="preserve">
+    <value>Введите имя процесса, например firefox.exe, или полный путь к исполняемому файлу.</value>
+  </data>
+  <data name="AppFilterInvalidName" xml:space="preserve">
+    <value>Введите корректное имя исполняемого файла.</value>
+  </data>
+  <data name="AppFilterDuplicateName" xml:space="preserve">
+    <value>Этот процесс уже выбран.</value>
+  </data>
+  <data name="AppFilterProcessPreview" xml:space="preserve">
+    <value>В фильтре будет использовано: {0}</value>
+  </data>
+  <data name="AppFilterSaveFailed" xml:space="preserve">
+    <value>Не удалось сохранить фильтр по приложениям. Повторите попытку.</value>
+  </data>
+  <data name="AppFilterRestartFailed" xml:space="preserve">
+    <value>Не удалось перезапустить Zapret 2. Настройки сохранены, попробуйте перезапустить компонент ещё раз.</value>
+  </data>
 </root>
